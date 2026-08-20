@@ -13,33 +13,22 @@ import { MATERIAL_ORDER, quaternionForFaceUp } from '../dieGeometry';
 import { faceTexture } from '../faceTexture';
 import { DIE_SIZE, jitter } from './layout';
 
-export interface DieProps {
+export interface DieMeshProps {
   uid: string;
   faces: readonly Face[];
-  faceIndex: FaceIndex;
-  position: [number, number, number];
   tint: string;
   selected?: boolean;
   dimmed?: boolean;
   locked?: boolean;
-  /** cambia a ogni tiro: fa ripartire la caduta. */
-  rollKey: number;
   onClick?: () => void;
-  fast?: boolean;
 }
 
-export default function Die({
-  uid, faces, faceIndex, position, tint, selected, dimmed, locked, rollKey, onClick, fast,
-}: DieProps) {
-  const group = useRef<Group>(null);
-  const mesh = useRef<Mesh>(null);
-  const anim = useRef({ key: -1, t: 0 });
-
-  // piccola inclinazione: il dado sembra lanciato, il testo resta leggibile
-  const spin = useMemo(() => jitter(uid, 3) * 0.22, [uid]);
-  const target = useMemo(() => quaternionForFaceUp(faceIndex, spin), [faceIndex, spin]);
-  const from = useMemo(() => new Quaternion().random(), [rollKey]);
-
+/**
+ * Il cubo e basta: sei texture, l'anello di selezione, il lucchetto.
+ * Lo condividono il dado animato e quello con fisica — la mesh non sa quale
+ * dei due la sta muovendo.
+ */
+export function DieMesh({ uid, faces, tint, selected, dimmed, locked, onClick }: DieMeshProps) {
   const materials = useMemo(
     () =>
       MATERIAL_ORDER.map((i) => ({
@@ -49,45 +38,9 @@ export default function Die({
     [uid, faces],
   );
 
-  const jitterX = useMemo(() => jitter(uid, 1) * 0.22, [uid]);
-  const jitterZ = useMemo(() => jitter(uid, 2) * 0.18, [uid]);
-
-  useFrame((_, dt) => {
-    const g = group.current;
-    const m = mesh.current;
-    if (!g || !m) return;
-
-    if (anim.current.key !== rollKey) {
-      anim.current.key = rollKey;
-      // ~0.6s massimo: un'animazione bellissima vista 70 volte è un pedaggio (§11)
-      anim.current.t = fast ? 0 : 0.55;
-    }
-
-    const t = anim.current.t;
-    if (t > 0) {
-      anim.current.t = Math.max(0, t - dt);
-      const p = 1 - anim.current.t / 0.55; // 0 → 1
-      const ease = 1 - Math.pow(1 - p, 3);
-      m.quaternion.copy(from).slerp(target, ease);
-      // rimbalzo secco, non un volo cinematografico
-      const bounce = Math.abs(Math.sin(p * Math.PI * 2)) * (1 - p);
-      g.position.y = position[1] + bounce * 1.6;
-    } else {
-      m.quaternion.copy(target);
-      g.position.y = position[1];
-    }
-
-    g.position.x = position[0] + jitterX;
-    g.position.z = position[2] + jitterZ;
-
-    const targetScale = selected ? 1.16 : 1;
-    g.scale.lerp({ x: targetScale, y: targetScale, z: targetScale } as never, 1 - Math.pow(0.001, dt));
-  });
-
   return (
-    <group ref={group} position={position}>
+    <group>
       <mesh
-        ref={mesh}
         castShadow
         receiveShadow
         onClick={(e) => { e.stopPropagation(); onClick?.(); }}
@@ -122,6 +75,88 @@ export default function Die({
           <meshBasicMaterial color="#d4a344" transparent opacity={0.85} />
         </mesh>
       )}
+    </group>
+  );
+}
+
+export interface DieProps extends DieMeshProps {
+  faceIndex: FaceIndex;
+  position: [number, number, number];
+  /** cambia a ogni tiro: fa ripartire la caduta. */
+  rollKey: number;
+  /**
+   * 'drop' = cade con una molla (dadi rapidi, o fisica disattivata).
+   * 'rest' = è già posato, fermo dove la fisica lo avrebbe lasciato.
+   */
+  mode?: 'drop' | 'rest';
+  /** orientazione a riposo promessa dalla libreria di lanci: niente scatti. */
+  restQuaternion?: [number, number, number, number];
+}
+
+export default function Die({
+  uid, faces, faceIndex, position, tint, selected, dimmed, locked, rollKey, onClick,
+  mode = 'drop', restQuaternion,
+}: DieProps) {
+  const group = useRef<Group>(null);
+  const mesh = useRef<Mesh>(null);
+  const anim = useRef({ key: -1, t: 0 });
+
+  // piccola inclinazione: il dado sembra lanciato, il testo resta leggibile
+  const spin = useMemo(() => jitter(uid, 3) * 0.22, [uid]);
+  const target = useMemo(
+    () => (restQuaternion ? new Quaternion(...restQuaternion) : quaternionForFaceUp(faceIndex, spin)),
+    [faceIndex, spin, restQuaternion?.join(',')],
+  );
+  const from = useMemo(() => new Quaternion().random(), [rollKey]);
+
+  const jitterX = useMemo(() => (restQuaternion ? 0 : jitter(uid, 1) * 0.22), [uid, restQuaternion]);
+  const jitterZ = useMemo(() => (restQuaternion ? 0 : jitter(uid, 2) * 0.18), [uid, restQuaternion]);
+
+  useFrame((_, dt) => {
+    const g = group.current;
+    if (!g) return;
+
+    if (mode === 'rest') {
+      g.quaternion.copy(target);
+      g.position.set(position[0], position[1], position[2]);
+    } else {
+      if (anim.current.key !== rollKey) {
+        anim.current.key = rollKey;
+        // ~0.6s massimo: un'animazione bellissima vista 70 volte è un pedaggio (§11)
+        anim.current.t = 0.55;
+      }
+      const t = anim.current.t;
+      if (t > 0) {
+        anim.current.t = Math.max(0, t - dt);
+        const p = 1 - anim.current.t / 0.55;
+        const ease = 1 - Math.pow(1 - p, 3);
+        g.quaternion.copy(from).slerp(target, ease);
+        // rimbalzo secco, non un volo cinematografico
+        const bounce = Math.abs(Math.sin(p * Math.PI * 2)) * (1 - p);
+        g.position.set(position[0] + jitterX, position[1] + bounce * 1.6, position[2] + jitterZ);
+      } else {
+        g.quaternion.copy(target);
+        g.position.set(position[0] + jitterX, position[1], position[2] + jitterZ);
+      }
+    }
+
+    const s = selected ? 1.16 : 1;
+    g.scale.lerp({ x: s, y: s, z: s } as never, 1 - Math.pow(0.001, dt));
+  });
+
+  void mesh;
+
+  return (
+    <group ref={group} position={position}>
+      <DieMesh
+        uid={uid}
+        faces={faces}
+        tint={tint}
+        selected={selected}
+        dimmed={dimmed}
+        locked={locked}
+        onClick={onClick}
+      />
     </group>
   );
 }

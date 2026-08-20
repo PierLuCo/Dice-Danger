@@ -1,6 +1,7 @@
 import { useGame } from './store/gameStore';
 import CombatScreen from './render/ui/CombatScreen';
 import CharacterSheet from './render/ui/CharacterSheet';
+import DebugPanel from './render/ui/DebugPanel';
 import {
   EndScreen,
   EvolutionScreen,
@@ -28,6 +29,7 @@ export default function App() {
       {screen === 'gameOver' && <EndScreen won={false} />}
       {screen === 'victory' && <EndScreen won />}
       <CharacterSheet />
+      <DebugPanel />
       <Toasts />
     </div>
   );
