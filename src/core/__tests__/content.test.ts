@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assign, endTurn, heroDrawCount, startCombat, makeCtx, assignVeto } from '../combat';
+import { assign, endTurn, heroDrawCount, reroll, startCombat, makeCtx, assignVeto } from '../combat';
 import { HERO_ID, type FaceIndex } from '../types';
 import { getStatus } from '../resolve';
 import { FACES, GRAFT_POOL, face, upgradeOptions } from '../faces';
@@ -114,10 +114,14 @@ describe('eroi', () => {
     expect(ctx.state.hero.shield).toBeGreaterThan(0);
   });
 
-  it('Mago: ogni ∅ nel primo tiro dà +1 rilancio', () => {
+  it('Mago: ogni ∅ ridà un rilancio, con tetto a 4 per turno', () => {
     const dice = ['a', 'b', 'c', 'd'].map((id) => monoDie(id, 'empty'));
-    const { ctx } = fight(dice, ['bossMuto'], { heroId: 'mago' });
+    const { ctx } = fight(dice, ['bossImpaziente'], { heroId: 'mago' });
     expect(ctx.state.rerolls).toBe(3 + 4);
+    // il tetto regge: rilanciare non genera cariche all'infinito
+    const before = ctx.state.rerolls;
+    reroll(ctx);
+    expect(ctx.state.rerolls).toBe(before - 1);
   });
 });
 

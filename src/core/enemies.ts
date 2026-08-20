@@ -135,6 +135,16 @@ export const BOSS_IDS = [
   'bossOrdinatore', 'bossMuto', 'bossEsattore', 'bossSpecchio', 'bossMetronomo', 'bossImpaziente',
 ] as const;
 
+/**
+ * L'Impaziente non è un muro di HP: è un timer. Chiede 1600 danni a turno e
+ * non c'è build al piano 1 che ce la faccia — quindi vive solo al piano 3,
+ * dove la domanda "hai un piano B?" ha una risposta possibile.
+ * Spostare in rarità, non indebolire (§13).
+ */
+export function bossPoolForFloor(floor: number): string[] {
+  return BOSS_IDS.filter((id) => id !== 'bossImpaziente' || floor >= 3);
+}
+
 export const BOSS_MODIFIER_FOR: Record<string, string> = {
   bossOrdinatore: 'ordinatore',
   bossMuto: 'muto',

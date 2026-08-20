@@ -18,7 +18,7 @@ import { HEROES } from './heroes';
 import { DICE, REWARD_DICE, makeDie } from './dice';
 import { ACCESSORY_LIST } from './accessories';
 import { RELIC_LIST, RELICS } from './relics';
-import { ENEMY_LIST, BOSS_IDS, BOSS_MODIFIER_FOR } from './enemies';
+import { ENEMY_LIST, bossPoolForFloor, BOSS_MODIFIER_FOR } from './enemies';
 import { EVOLUTIONS, evolutionChoices } from './evolutions';
 import { upgradeOptions, GRAFT_POOL } from './faces';
 import { everyHook } from './hooks';
@@ -80,7 +80,8 @@ function buildFloor(floor: number, rng: Rng, nodes: Record<string, MapNode>): { 
     columns.push(col);
   }
 
-  const bossDefId = BOSS_IDS[rng.int(BOSS_IDS.length)];
+  const bossPool = bossPoolForFloor(floor);
+  const bossDefId = bossPool[rng.int(bossPool.length)];
   const bossId = `f${floor}boss`;
   nodes[bossId] = {
     id: bossId,
@@ -184,14 +185,14 @@ export function commitRng(run: RunState, rng: Rng): void {
 // Scala degli HP
 // ─────────────────────────────────────────────────────────────
 
-const FLOOR_HP_SCALE = [1, 1.6, 2.4];
-const BOSS_HP_SCALE = [0.35, 1.0, 2.5];
+const FLOOR_HP_SCALE = [1, 1.9, 3.0];
+const BOSS_HP_SCALE = [0.55, 1.3, 2.6];
 
 export function hpScaleFor(node: MapNode): number {
   const i = Math.max(0, Math.min(2, node.floor - 1));
   if (node.kind === 'boss') return BOSS_HP_SCALE[i];
   const base = FLOOR_HP_SCALE[i];
-  return node.kind === 'elite' ? base * 1.5 : base;
+  return node.kind === 'elite' ? base * 1.6 : base;
 }
 
 // ─────────────────────────────────────────────────────────────

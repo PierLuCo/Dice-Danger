@@ -21,7 +21,7 @@ const H: HeroDef[] = [
     hp: 9,
     glyph: '🎭',
     signatureDieId: 'pugnale',
-    startingDiceIds: ['spadaCorta', 'stiletto', 'clessidraLegno', 'fiaccola', 'bende'],
+    startingDiceIds: ['spadaCorta', 'stiletto', 'brocchiere', 'clessidraLegno', 'bende'],
     passive: 'Pesca 5 dadi invece di 4.',
     drawCount: 5,
   },
@@ -31,18 +31,24 @@ const H: HeroDef[] = [
     hp: 8,
     glyph: '🔮',
     signatureDieId: 'bastone',
-    startingDiceIds: ['fialaOlio', 'fiaccola', 'clessidraLegno', 'spadaCorta', 'bende'],
-    passive: 'Ogni ∅ nel primo tiro del turno dà +1 rilancio.',
+    startingDiceIds: ['spadaCorta', 'fialaOlio', 'grimorio', 'fiaccola', 'bende'],
+    passive: 'Ogni ∅ ti ridà un rilancio. Fino a 4 volte per turno.',
     drawCount: 4,
+    /**
+     * Il motore del Mago: ogni ∅ ridà la carica spesa, così rilanciare costa
+     * quasi niente. Il tetto a 4 per turno è il solo freno — un loop senza
+     * condizione d'uscita non è dopamina, è un softlock (§9).
+     */
     onRoll(ctx) {
       const st = ctx.state;
-      if (st.flags['turn.mago']) return;
-      st.flags['turn.mago'] = 1;
+      const used = st.flags['turn.magoRefund'] ?? 0;
+      if (used >= 4) return;
       const empties = st.hand.filter((r) => !r.assigned && ctx.faceOf(r).kind === 'empty').length;
-      if (empties > 0) {
-        st.rerolls += empties;
-        ctx.log({ t: 'note', text: `∅ ×${empties} → +${empties} rilanci` });
-      }
+      if (empties === 0) return;
+      const refund = Math.min(empties, 4 - used);
+      st.flags['turn.magoRefund'] = used + refund;
+      st.rerolls += refund;
+      ctx.log({ t: 'note', text: `∅ ×${refund} → +${refund} rilanci` });
     },
   },
 ];
