@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+@theme {
+  --color-wood: #4a3728;
+  --color-wood-dark: #35281d;
+  --color-wood-light: #6b5137;
+  --color-felt: #2f5d50;
+  --color-felt-dark: #24483f;
+  --color-parchment: #e6d7b8;
+  --color-parchment-dark: #cbb68e;
+  --color-ink: #2b2118;
+  --color-bone: #efe6d5;
+  --color-pewter: #9aa3ad;
+  --color-pewter-dark: #6d757e;
+  --color-gold: #d4a344;
+  --color-blood: #8c2f39;
+  --color-ember: #d97b32;
+  --color-venom: #6f9b4a;
+  --color-frost: #7fb0c4;
+  --color-arcane: #6a5aa0;
+
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-hud: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: radial-gradient(circle at 50% 20%, #55402d 0%, #35281d 55%, #221a12 100%);
+  color: var(--color-bone);
+  font-family: var(--font-display);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Il tavolo: legno con venature appena accennate. */
+.table-felt {
+  background:
+    repeating-linear-gradient(90deg, rgba(0,0,0,0.05) 0 2px, transparent 2px 7px),
+    linear-gradient(180deg, #356a5b 0%, #2f5d50 45%, #24483f 100%);
+  box-shadow: inset 0 0 60px rgba(0,0,0,0.55);
+}
+
+.parchment {
+  background:
+    radial-gradient(ellipse at 30% 20%, rgba(255,255,255,0.35), transparent 60%),
+    linear-gradient(160deg, #e6d7b8 0%, #dbc9a4 60%, #cbb68e 100%);
+  color: var(--color-ink);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45), inset 0 0 40px rgba(120,90,50,0.18);
+}
+
+.pip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-hud);
+  font-weight: 700;
+  border-radius: 0.35rem;
+  text-shadow: 0 1px 0 rgba(0,0,0,0.35);
+  box-shadow: inset 0 -2px 0 rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.18);
+}
+
+.chip-glow {
+  box-shadow: 0 0 0 2px var(--color-gold), 0 0 18px rgba(212,163,68,0.55);
+}
+
+.shake {
+  animation: shake 260ms ease-out;
+}
+@keyframes shake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-3px, 2px); }
+  40% { transform: translate(3px, -2px); }
+  60% { transform: translate(-2px, -1px); }
+  80% { transform: translate(2px, 1px); }
+}
+
+.pop {
+  animation: pop 220ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes pop {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.float-up {
+  animation: floatUp 900ms ease-out forwards;
+}
+@keyframes floatUp {
+  0% { transform: translateY(0) scale(0.8); opacity: 0; }
+  15% { transform: translateY(-6px) scale(1.1); opacity: 1; }
+  100% { transform: translateY(-46px) scale(1); opacity: 0; }
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); }
+::-webkit-scrollbar-thumb { background: #6b5137; border-radius: 6px; }

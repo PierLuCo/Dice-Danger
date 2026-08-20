@@ -1,0 +1,127 @@
+/**
+ * Il singolo dado nel vassoio.
+ *
+ * Il 3D non sa nulla di gioco (regola 9): riceve un `faceIndex` già estratto
+ * dal core e lo mostra. Qui la fisica non c'è ancora — il dado "cade" con una
+ * molla, si posa, e il risultato era già scritto.
+ */
+import { useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { Quaternion, type Group, type Mesh } from 'three';
+import type { Face, FaceIndex } from '../../core/types';
+import { MATERIAL_ORDER, quaternionForFaceUp } from '../dieGeometry';
+import { faceTexture } from '../faceTexture';
+import { DIE_SIZE, jitter } from './layout';
+
+export interface DieProps {
+  uid: string;
+  faces: readonly Face[];
+  faceIndex: FaceIndex;
+  position: [number, number, number];
+  tint: string;
+  selected?: boolean;
+  dimmed?: boolean;
+  locked?: boolean;
+  /** cambia a ogni tiro: fa ripartire la caduta. */
+  rollKey: number;
+  onClick?: () => void;
+  fast?: boolean;
+}
+
+export default function Die({
+  uid, faces, faceIndex, position, tint, selected, dimmed, locked, rollKey, onClick, fast,
+}: DieProps) {
+  const group = useRef<Group>(null);
+  const mesh = useRef<Mesh>(null);
+  const anim = useRef({ key: -1, t: 0 });
+
+  // piccola inclinazione: il dado sembra lanciato, il testo resta leggibile
+  const spin = useMemo(() => jitter(uid, 3) * 0.22, [uid]);
+  const target = useMemo(() => quaternionForFaceUp(faceIndex, spin), [faceIndex, spin]);
+  const from = useMemo(() => new Quaternion().random(), [rollKey]);
+
+  const materials = useMemo(
+    () =>
+      MATERIAL_ORDER.map((i) => ({
+        key: `${uid}-${i}-${faces[i]?.id}`,
+        map: faces[i] ? faceTexture(faces[i], i) : null,
+      })),
+    [uid, faces],
+  );
+
+  const jitterX = useMemo(() => jitter(uid, 1) * 0.22, [uid]);
+  const jitterZ = useMemo(() => jitter(uid, 2) * 0.18, [uid]);
+
+  useFrame((_, dt) => {
+    const g = group.current;
+    const m = mesh.current;
+    if (!g || !m) return;
+
+    if (anim.current.key !== rollKey) {
+      anim.current.key = rollKey;
+      // ~0.6s massimo: un'animazione bellissima vista 70 volte è un pedaggio (§11)
+      anim.current.t = fast ? 0 : 0.55;
+    }
+
+    const t = anim.current.t;
+    if (t > 0) {
+      anim.current.t = Math.max(0, t - dt);
+      const p = 1 - anim.current.t / 0.55; // 0 → 1
+      const ease = 1 - Math.pow(1 - p, 3);
+      m.quaternion.copy(from).slerp(target, ease);
+      // rimbalzo secco, non un volo cinematografico
+      const bounce = Math.abs(Math.sin(p * Math.PI * 2)) * (1 - p);
+      g.position.y = position[1] + bounce * 1.6;
+    } else {
+      m.quaternion.copy(target);
+      g.position.y = position[1];
+    }
+
+    g.position.x = position[0] + jitterX;
+    g.position.z = position[2] + jitterZ;
+
+    const targetScale = selected ? 1.16 : 1;
+    g.scale.lerp({ x: targetScale, y: targetScale, z: targetScale } as never, 1 - Math.pow(0.001, dt));
+  });
+
+  return (
+    <group ref={group} position={position}>
+      <mesh
+        ref={mesh}
+        castShadow
+        receiveShadow
+        onClick={(e) => { e.stopPropagation(); onClick?.(); }}
+        onPointerOver={() => { document.body.style.cursor = onClick ? 'pointer' : 'default'; }}
+        onPointerOut={() => { document.body.style.cursor = 'default'; }}
+      >
+        <boxGeometry args={[DIE_SIZE, DIE_SIZE, DIE_SIZE]} />
+        {materials.map((m, i) => (
+          <meshStandardMaterial
+            key={m.key}
+            attach={`material-${i}`}
+            map={m.map ?? undefined}
+            color={dimmed ? '#7a7a72' : '#ffffff'}
+            roughness={0.55}
+            metalness={0.05}
+            emissive={selected ? tint : '#000000'}
+            emissiveIntensity={selected ? 0.35 : 0}
+            transparent={dimmed}
+            opacity={dimmed ? 0.45 : 1}
+          />
+        ))}
+      </mesh>
+      {locked && (
+        <mesh position={[0, DIE_SIZE * 0.85, 0]}>
+          <torusGeometry args={[0.16, 0.05, 8, 16]} />
+          <meshStandardMaterial color="#9aa3ad" roughness={0.4} metalness={0.6} />
+        </mesh>
+      )}
+      {selected && (
+        <mesh position={[0, -DIE_SIZE / 2 + 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[DIE_SIZE * 0.62, DIE_SIZE * 0.78, 24]} />
+          <meshBasicMaterial color="#d4a344" transparent opacity={0.85} />
+        </mesh>
+      )}
+    </group>
+  );
+}
