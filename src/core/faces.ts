@@ -182,10 +182,6 @@ export function face(id: string): Face {
   return f;
 }
 
-export function faceExists(id: string): boolean {
-  return id in CATALOG;
-}
-
 // ─────────────────────────────────────────────────────────────
 // Alberi di potenziamento
 // ─────────────────────────────────────────────────────────────
@@ -202,25 +198,6 @@ export function upgradeOptions(f: Face): Face[] {
   return f.upgradesTo ? [face(f.upgradesTo)] : [];
 }
 
-export function isMaxed(f: Face): boolean {
-  return upgradeOptions(f).length === 0;
-}
-
-/** Quanti passi di potenziamento ha già fatto una faccia (per il prezzo del negozio). */
-export function faceRank(f: Face): number {
-  let rank = 0;
-  for (const root of ['empty', ...EMPTY_BRANCHES]) {
-    let cur: Face | undefined = CATALOG[root];
-    let depth = 0;
-    while (cur) {
-      if (cur.id === f.id) return Math.max(rank, depth);
-      cur = cur.upgradesTo ? CATALOG[cur.upgradesTo] : undefined;
-      depth++;
-    }
-  }
-  return rank;
-}
-
 // ─────────────────────────────────────────────────────────────
 // Pool per l'Innesto
 // ─────────────────────────────────────────────────────────────
@@ -232,13 +209,6 @@ export const GRAFT_POOL = {
   rare: ['dmg4', 'dmg2x2', 'dmg2burn', 'dmg2poison', 'shd2thorns', 'frz1', 'echo1', 'wild1', 'barter1', 'omen1', 'vig1', 'mark2'],
   legendary: ['dmg5', 'dmg2all', 'dmg3mark', 'bur5', 'poi3', 'echo2', 'cat2', 'sto4', 'heal4', 'rr2'],
 } as const;
-
-export const ALL_GRAFTABLE: string[] = [
-  ...GRAFT_POOL.common,
-  ...GRAFT_POOL.uncommon,
-  ...GRAFT_POOL.rare,
-  ...GRAFT_POOL.legendary,
-];
 
 /**
  * Frattura: distruggi una faccia (→ ∅) e in cambio un'altra faccia

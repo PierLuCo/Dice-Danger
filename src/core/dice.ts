@@ -79,19 +79,10 @@ export function dieDef(id: string): DieDef {
   return def;
 }
 
-export function dieDefExists(id: string): boolean {
-  return BY_ID.has(id);
-}
-
 /** Dadi che possono comparire come ricompensa (esclusi i firma). */
 export const REWARD_DICE = D.filter((x) => x.rarity !== 'starter');
 
 let counter = 0;
-
-/** Azzera il contatore degli id d'istanza: serve alla riproducibilità dei test. */
-export function resetDieCounter(): void {
-  counter = 0;
-}
 
 /** Istanzia un dado dal catalogo. Le facce sono copiate: la chirurgia è per istanza. */
 export function makeDie(defId: string, opts: { signature?: boolean } = {}): Die {
@@ -105,13 +96,5 @@ export function makeDie(defId: string, opts: { signature?: boolean } = {}): Die 
     faces,
     isSignature: opts.signature ?? false,
     tint: def.tint,
-  };
-}
-
-export function cloneDie(die: Die, idSuffix: string): Die {
-  return {
-    ...die,
-    id: `${die.id}${idSuffix}`,
-    faces: die.faces.map((f) => ({ ...f })) as FaceTuple,
   };
 }

@@ -6,16 +6,7 @@
  * ne esegue milioni di copie): `rev` è il segnale di cambiamento.
  */
 import { create } from 'zustand';
-import type {
-  Assignment,
-  CombatState,
-  Ctx,
-  Die,
-  FaceIndex,
-  MapNode,
-  RolledDie,
-  RunState,
-} from '../core/types';
+import type { CombatState, Ctx, FaceIndex, MapNode, RunState } from '../core/types';
 import { HERO_ID } from '../core/types';
 import { makeRng, seedFromString, seedToString, type Rng } from '../core/rng';
 import {
@@ -419,26 +410,3 @@ export const useGame = create<GameStore>((set, get) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────────
-// Selettori d'appoggio (leggono lo stato mutabile del core)
-// ─────────────────────────────────────────────────────────────
-
-export function useCtx(): Ctx | null {
-  return useGame((s) => s.ctx);
-}
-
-export function handOf(state: CombatState | null): RolledDie[] {
-  return state ? state.hand.filter((r) => !r.assigned) : [];
-}
-
-export function assignedOf(state: CombatState | null): RolledDie[] {
-  return state ? state.hand.filter((r) => r.assigned) : [];
-}
-
-export function dieOf(run: RunState | null, dieId: string): Die | undefined {
-  return run?.loadout.dice.find((d) => d.id === dieId);
-}
-
-export function lastAssignment(state: CombatState | null): Assignment | null {
-  return state?.lastAssignment ?? null;
-}

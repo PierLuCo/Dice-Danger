@@ -73,8 +73,3 @@ export function returnToBag(state: CombatState, dieId: string, loadout: Loadout)
   if (!die || isAlwaysInHand(die)) return;
   state.bag.unshift(dieId);
 }
-
-/** Quanti dadi restano prima del rimescolo. Serve alla UI. */
-export function bagCounts(state: CombatState): { bag: number; discard: number } {
-  return { bag: state.bag.length, discard: state.discard.length };
-}

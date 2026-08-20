@@ -6,7 +6,7 @@
  * solo la mano, solo temporaneamente (regola 7).
  */
 import type { Ctx, Enemy, EnemyDef, Intent } from './types';
-import { damageHero, addStatus, dealDamage } from './resolve';
+import { addStatus, damageHero } from './resolve';
 
 function atk(value: number, times = 1): Intent {
   return {
@@ -248,7 +248,4 @@ export function executeIntent(ctx: Ctx, self: Enemy, intent: Intent): void {
       st.rerolls = Math.max(0, st.rerolls - e.value);
       break;
   }
-
-  // Le spine rispondono anche agli attacchi non fisici.
-  void dealDamage;
 }

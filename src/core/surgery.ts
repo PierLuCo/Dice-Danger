@@ -4,7 +4,7 @@
  * Le facce restano **sempre 6**. Non si aggiunge mai, si scambia.
  * L'indice della faccia è pubblico e stabile: nessuna operazione rimescola.
  */
-import type { Die, Face, FaceIndex } from './types';
+import type { Die, FaceIndex } from './types';
 import { FRACTURE_STEPS, advance, face, upgradeOptions } from './faces';
 
 export type SurgeryKind = 'potenziamento' | 'innesto' | 'incisione' | 'frattura';
@@ -83,8 +83,4 @@ export function legalSurgery(die: Die): Record<SurgeryKind, boolean> {
     incisione: true,
     frattura: die.faces.some((f) => f.kind !== 'empty') && die.faces.some((f) => upgradeOptions(f).length > 0),
   };
-}
-
-export function describeFace(f: Face): string {
-  return f.label;
 }

@@ -27,7 +27,6 @@ import type {
 } from './types';
 import { HERO_ID, faceSide } from './types';
 import { makeRng } from './rng';
-import { face as faceById } from './faces';
 import { draw, discardDie, fixedHandDice, makeBag, returnToBag } from './bag';
 import {
   applyPacket,
@@ -545,14 +544,6 @@ export function legalTargets(ctx: Ctx, uid: string, opts: AssignOpts = {}): stri
   return assignVeto(ctx, uid, HERO_ID, opts) ? [] : [HERO_ID];
 }
 
-export function handFace(ctx: Ctx, r: RolledDie): Face {
-  return effectiveFace(ctx, r);
-}
-
-export function unassigned(state: CombatState): RolledDie[] {
-  return state.hand.filter((r) => !r.assigned);
-}
-
 // ─────────────────────────────────────────────────────────────
 // Replay deterministico
 // ─────────────────────────────────────────────────────────────
@@ -590,5 +581,3 @@ export function simulate(
   }
   return state;
 }
-
-export { faceById };

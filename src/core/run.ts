@@ -15,7 +15,7 @@ import type {
 import { makeRng, type Rng } from './rng';
 import { FIGHTS_PER_FLOOR, FLOORS, HP_PER_LEVEL, XP_PER_LEVEL } from './constants';
 import { HEROES } from './heroes';
-import { DICE, REWARD_DICE, makeDie } from './dice';
+import { REWARD_DICE, makeDie } from './dice';
 import { ACCESSORY_LIST } from './accessories';
 import { RELIC_LIST, RELICS } from './relics';
 import { ENEMY_LIST, bossPoolForFloor, BOSS_MODIFIER_FOR } from './enemies';
@@ -175,10 +175,6 @@ export function newRun(seed: number, heroId: string): RunState {
 export function runRng(run: RunState): Rng {
   const rng = makeRng(run.rngState);
   return rng;
-}
-
-export function commitRng(run: RunState, rng: Rng): void {
-  run.rngState = rng.state;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -518,10 +514,3 @@ export function applyEvolution(run: RunState, evolutionId: string): void {
 export function totalFights(): number {
   return FLOORS * (FIGHTS_PER_FLOOR + 1);
 }
-
-export const CATALOG_SIZES = {
-  dice: DICE.length,
-  relics: RELIC_LIST.length,
-  accessories: ACCESSORY_LIST.length,
-  enemies: ENEMY_LIST.length,
-};

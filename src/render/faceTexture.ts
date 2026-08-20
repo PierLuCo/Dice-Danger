@@ -85,8 +85,3 @@ export function faceTexture(face: Face, index: FaceIndex): CanvasTexture {
   cache.set(key, tex);
   return tex;
 }
-
-export function clearFaceTextureCache(): void {
-  for (const tex of cache.values()) tex.dispose();
-  cache.clear();
-}
