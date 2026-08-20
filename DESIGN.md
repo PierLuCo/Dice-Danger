@@ -502,3 +502,73 @@ Bolle di intento, animazioni delle mini, SFX, screen shake sulle catene, notazio
 7. **Nessun effetto nemico tocca i dadi posseduti.** Solo la mano, solo temporaneamente.
 8. **Prima di indebolire qualcosa, controllare l'output del bot.** Il default è spostare in rarità, non nerfare.
 9. **Il 3D non sa nulla di gioco.** Riceve `faceIndex` e li mostra.
+
+---
+
+## Appendice A — Note di implementazione
+
+Aggiunta durante la stesura del codice. Registra i punti in cui il documento
+lasciava spazio a più letture, e quale è stata scelta. Non sostituisce niente di
+quanto sta sopra: lo precisa.
+
+### A.1 Facce che il documento descriveva in una riga
+
+| Faccia | Testo del §6 | Come è implementata | Perché |
+|---|---|---|---|
+| **♻ Baratto** | «scarta un altro dado non assegnato, raddoppia questo» | Scarti un dado non assegnato a scelta; il **prossimo** dado che assegni questo turno vale doppio. Si accumula. | «Questo» non poteva essere la faccia Baratto stessa: non ha un effetto da raddoppiare. Sacrificio in cambio di un moltiplicatore è la lettura che rende la faccia degna di uno slot. |
+| **🔒 Ancora** | «questa faccia resta bloccata anche il turno dopo» | Scegli **un altro** dado non assegnato: resta in mano il turno prossimo, sulla stessa faccia, e il rilancio non lo tocca. | Ancorare la faccia Ancora stessa produce un dado morto che torna ogni turno senza fare niente. Ancorare il ⚔5 che hai appena tirato è una decisione vera. |
+| **👁 Presagio** | «vedi l'intento di due turni» | Vedi due turni avanti **e** ottieni +1 rilancio. | La sola informazione non regge il confronto con una faccia da danno nello stesso slot. |
+| **⌛ Riserva** | «metti da parte, si somma al tiro dopo» | Il valore si somma al primo dado **da danno** che assegni dopo, anche se è nello stesso turno. | Nessuna regola dice di aspettare il turno successivo, e un ⌛ giocato per ultimo sarebbe carta straccia. |
+
+### A.2 Passivo del Mago
+
+Il §10.1 dice «Ogni `∅` dà +1 reroll». Preso alla lettera è un loop: rilanciare
+costa una carica e ne restituisce almeno una ogni volta che esce un vuoto, e la
+condizione di uscita è solo probabilistica. Il §9 vieta esattamente questo — «il
+loop **senza condizione di uscita**, quello non è dopamina, è un softlock con la
+grafica bella».
+
+Implementato con un tetto di **4 cariche restituite per turno**. Resta il motore
+di rilanci che definisce la classe, ma il turno finisce sempre.
+
+### A.3 L'Impaziente
+
+Il §10.7 gli dà 8000 HP e una morte automatica al turno 5: servono 1600 danni a
+turno. Il bot ha mostrato che, comparendo a caso su qualunque piano, al piano 1 è
+una sconfitta automatica — nessuna build a sei dadi ci arriva.
+
+Applicata la regola del §13: **si sposta in rarità, non si indebolisce**. Gli 8000
+HP restano, ma l'Impaziente compare solo al piano 3, dove la domanda «la tua build
+ha un piano B?» ha una risposta possibile.
+
+### A.4 Scala e Coppia si leggono dal tiro
+
+Il §8 elenca Scala («4 dadi su 4 posizioni diverse») e Coppia («due dadi sulla
+stessa posizione») fra i moltiplicatori. Sono calcolati **quando i dadi
+atterrano**, sugli indici di faccia della mano, non sull'ordine di assegnazione.
+
+Così il giocatore li vede prima di decidere, e restano leggibili anche mentre la
+mano si svuota. È anche il motivo per cui l'Incisione — spostare una faccia da un
+indice a un altro — è potenza e non estetica.
+
+### A.5 Il ponte verso il 3D
+
+`CombatState.log` è una lista di eventi tipizzati (`damage`, `status`, `death`,
+`chainCap`, `overflow`…). Il layer 3D e l'HUD leggono quella, non lo stato: è così
+che il rendering resta ignorante delle regole (regola 9) e che i numeri che
+volano, lo screen shake e i futuri SFX sanno cosa è successo senza chiederlo al
+motore.
+
+### A.6 Mutabilità dello stato di combattimento
+
+`CombatState` viene mutato in place invece di essere ricostruito a ogni azione.
+È una scelta, non una svista: il bot ne esegue milioni di transizioni e la
+riproducibilità è garantita dall'RNG seedato, non dall'immutabilità. Lo store
+zustand incrementa un contatore `rev` a ogni mutazione per far ridisegnare React.
+
+### A.7 Corsie e gruppi di collisione dei dadi
+
+I lanci della libreria sono registrati con un dado solo nel vassoio. A runtime ce
+ne sono cinque o sei: se si urtassero, il risultato registrato non varrebbe più.
+I dadi quindi collidono con il vassoio ma **non fra loro**, e la libreria è divisa
+in sei corsie — un dado per corsia, così non si sovrappongono nemmeno all'occhio.
