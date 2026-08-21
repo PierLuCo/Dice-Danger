@@ -91,6 +91,8 @@ interface GameStore {
   pending: Pending;
 
   rewards: Reward[];
+  /** oro guadagnato con l'ultimo combattimento, per la schermata bottino. */
+  lastGold: number;
   shopItems: ShopItem[];
   evolutions: string[];
   pendingSurgery: PendingSurgery | null;
@@ -182,7 +184,7 @@ export const useGame = create<GameStore>((set, get) => {
     if (outcome.leveledUp) pushToast(`Livello ${run.loadout.level} — +3 HP massimi e cura completa`);
     const rewards = rewardChoices(run, runRngRef);
     run.rngState = runRngRef.state;
-    bump({ screen: 'reward', rewards, combat: null, ctx: null });
+    bump({ screen: 'reward', rewards, lastGold: outcome.goldEarned, combat: null, ctx: null });
   };
 
   const afterNode = () => {
@@ -211,6 +213,7 @@ export const useGame = create<GameStore>((set, get) => {
     pendingOpts: {},
     pending: null,
     rewards: [],
+    lastGold: 0,
     shopItems: [],
     evolutions: [],
     pendingSurgery: null,

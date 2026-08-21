@@ -7,7 +7,7 @@ import { RELICS } from '../../core/relics';
 import { BOSS_MODIFIERS } from '../../core/bossModifiers';
 import { HEROES } from '../../core/heroes';
 import { useGame } from '../../store/gameStore';
-import { Bar, Panel, Tag, fmt } from './atoms';
+import { Bar, Panel, Tag, Ticker, fmt } from './atoms';
 
 function StatusPips({ statuses }: { statuses: Status[] }) {
   if (statuses.length === 0) return null;
@@ -41,20 +41,26 @@ export function EnemyCard({ enemy, ctx }: { enemy: Enemy; ctx: Ctx }) {
         type="button"
         disabled={!targetable}
         onClick={() => clickTarget(enemy.id)}
-        className={`w-full rounded-lg border p-2 text-left transition
-          ${enemy.alive ? 'bg-wood-dark/85' : 'bg-ink/70 opacity-45 grayscale'}
-          ${targetable ? 'cursor-pointer border-gold shadow-[0_0_16px_rgba(212,163,68,0.45)] hover:bg-blood/40' : 'border-ink/60'}`}
+        className={`w-full rounded-lg border p-2 text-left backdrop-blur-sm transition
+          shadow-[0_4px_14px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.06)]
+          ${enemy.alive ? 'bg-wood-dark/88' : 'bg-ink/70 opacity-40 grayscale'}
+          ${targetable
+            ? 'cursor-pointer border-gold shadow-[0_0_20px_rgba(212,163,68,0.5)] hover:bg-blood/40 hover:scale-[1.03]'
+            : 'border-ink/60'}`}
       >
         <div className="mb-1 flex items-baseline gap-1.5">
           <span className="text-lg leading-none">{enemy.glyph}</span>
-          <span className="truncate text-xs text-bone/90">{enemy.name}</span>
+          <span className="truncate text-xs font-semibold text-bone/95">{enemy.name}</span>
           {enemy.armor > 0 && (
-            <span className="ml-auto rounded bg-pewter-dark/80 px-1 font-hud text-[10px]" title="Armatura: riduzione piatta su ogni colpo">
+            <span
+              className="ml-auto rounded bg-pewter-dark/90 px-1 font-hud text-[10px] text-bone"
+              title="Armatura: riduzione piatta su ogni colpo"
+            >
               🛡{enemy.armor}
             </span>
           )}
         </div>
-        <Bar value={enemy.hp} max={enemy.maxHp} tone="#8c2f39" />
+        <Bar value={enemy.hp} max={enemy.maxHp} tone="#c0433f" ghost="#f0a08a" />
         <div className="mt-1"><StatusPips statuses={enemy.statuses} /></div>
       </button>
     </div>
@@ -86,7 +92,7 @@ export function HeroPanel({ ctx }: { ctx: Ctx }) {
           <span className="text-sm">{hero?.name}</span>
           <span className="ml-auto font-hud text-[10px] text-bone/60">liv. {run?.loadout.level ?? 1}</span>
         </div>
-        <Bar value={st.hero.hp} max={st.hero.maxHp} tone="#63a06b" />
+        <Bar value={st.hero.hp} max={st.hero.maxHp} tone="#5fae6b" ghost="#e0685f" />
         <div className="mt-1 flex items-center gap-2">
           {st.hero.shield > 0 && (
             <span className="rounded bg-frost/30 px-1.5 font-hud text-[11px] text-frost">🛡 {fmt(st.hero.shield)}</span>
@@ -102,7 +108,11 @@ export function HeroPanel({ ctx }: { ctx: Ctx }) {
         <span title="Valore messo da parte dalla faccia ⌛">⌛ riserva <b>{fmt(st.stored)}</b></span>
       </div>
       {run && (
-        <div className="mt-1 font-hud text-[11px] text-gold/85">🪙 {run.loadout.gold} oro</div>
+        <div className="mt-1.5 flex items-center gap-1.5 font-hud text-sm text-gold">
+          <span className="text-base leading-none">🪙</span>
+          <Ticker value={run.loadout.gold} className="font-bold" />
+          <span className="text-[11px] text-gold/60">oro</span>
+        </div>
       )}
     </Panel>
   );

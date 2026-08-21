@@ -35,9 +35,9 @@ export const DEFAULT_TUNING: Tuning = {
   density: PHYSICS.die.density,
   trayRestitution: PHYSICS.tray.restitution,
   trayFriction: PHYSICS.tray.friction,
-  keyLight: 1.5,
-  ambient: 0.55,
-  fillLight: 22,
+  keyLight: 1.85,
+  ambient: 0.72,
+  fillLight: 26,
 };
 
 /** Quali leve, se toccate, obbligano a rigenerare la libreria di lanci. */

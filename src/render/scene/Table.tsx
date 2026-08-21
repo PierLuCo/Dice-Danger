@@ -20,6 +20,9 @@ import { legalTargets } from '../../core/combat';
 import { useGame } from '../../store/gameStore';
 import { useTuning } from '../../store/tuningStore';
 import { PALETTE } from '../palette';
+import { PLASTIC, enemyMini, heroMini } from './silhouettes';
+import Effects from '../fx/Effects';
+import CameraShake from '../fx/cameraShake';
 import { PHYSICS } from '../physicsConfig';
 import { rollThrow, type FreeThrow } from '../freeThrow';
 import DiceTray from './DiceTray';
@@ -285,15 +288,11 @@ function TargetRings({ ctx }: { ctx: Ctx }) {
   return (
     <>
       {spots.map(({ id, p }) => {
-        const aimed = id === dragTargetId;
+        if (id === dragTargetId) return null; // quello agganciato lo accende la miniatura
         return (
           <mesh key={id} position={[p[0], 0.06, p[2]]} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={aimed ? [0.7, 1.02, 32] : [0.62, 0.76, 32]} />
-            <meshBasicMaterial
-              color={aimed ? '#d4a344' : '#e6d7b8'}
-              transparent
-              opacity={aimed ? 0.95 : 0.35}
-            />
+            <ringGeometry args={[0.62, 0.76, 32]} />
+            <meshBasicMaterial color="#e6d7b8" transparent opacity={0.32} />
           </mesh>
         );
       })}
@@ -362,7 +361,18 @@ function Scene({ ctx }: { ctx: Ctx }) {
       <DiceTray />
       <Bag count={st.bag.length} />
 
-      <Miniature position={HERO_SPOT} color="#c9b18a" scale={1.15} hurtKey={st.hero.hp} facing={0.3} />
+      <Miniature
+        position={HERO_SPOT}
+        {...heroMini(ctx.loadout.heroId)}
+        modelKey={ctx.loadout.heroId}
+        side="hero"
+        color={PLASTIC.hero}
+        accent={PLASTIC.metal}
+        scale={1.3 * heroMini(ctx.loadout.heroId).bulk}
+        hurtKey={st.hero.hp}
+        facing={0.35}
+        aimed={dragTargetId === HERO_ID}
+      />
       <Html position={[HERO_SPOT[0], 1.9, HERO_SPOT[2]]} center distanceFactor={11} zIndexRange={[10, 0]}>
         <div
           className={`pointer-events-none whitespace-nowrap rounded px-1.5 font-hud text-[11px] transition
@@ -376,6 +386,8 @@ function Scene({ ctx }: { ctx: Ctx }) {
       {st.enemies.map((e, i) => {
         const spot = enemySpot(i, st.enemies.length);
         const aimed = dragTargetId === e.id;
+        const mini = enemyMini(e.defId);
+        const boss = mini.silhouette === 'boss';
         return (
           <group key={e.id}>
             <group
@@ -385,15 +397,20 @@ function Scene({ ctx }: { ctx: Ctx }) {
             >
               <Miniature
                 position={spot}
-                color={e.alive ? (aimed ? '#d4a344' : PALETTE.pewter) : '#4a4a46'}
-                scale={(e.maxHp > 30 ? 1.5 : 1) * (aimed ? 1.18 : 1)}
+                silhouette={mini.silhouette}
+                idle={mini.idle}
+                modelKey={e.defId}
+                color={boss ? PLASTIC.boss : PLASTIC.enemy}
+                accent={boss ? PLASTIC.metalDark : PLASTIC.enemyDark}
+                scale={1.45 * mini.bulk * (aimed ? 1.1 : 1)}
                 dead={!e.alive}
                 hurtKey={e.hp}
                 facing={Math.PI}
+                aimed={aimed}
               />
             </group>
             {e.alive && (
-              <Html position={[spot[0], e.maxHp > 30 ? 3.2 : 2.4, spot[2]]} center distanceFactor={10} zIndexRange={[20, 0]}>
+              <Html position={[spot[0], 1.3 + mini.bulk * 1.7, spot[2]]} center distanceFactor={10} zIndexRange={[20, 0]}>
                 <IntentBubble enemy={e} depth={st.omenDepth} />
               </Html>
             )}
@@ -461,6 +478,8 @@ function Scene({ ctx }: { ctx: Ctx }) {
         );
       })}
 
+      <Effects ctx={ctx} />
+      <CameraShake base={CAMERA.position} />
       <TargetRings ctx={ctx} />
       <DraggedDie ctx={ctx} />
       <DragSurface ctx={ctx} />

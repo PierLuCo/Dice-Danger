@@ -4,54 +4,134 @@ import { useGame } from '../../store/gameStore';
 import Table from '../scene/Table';
 import ResultRow from './ResultRow';
 import { BossBanner, EnemyCard, HeroPanel, LogFeed, RelicShelf, TurnBanner } from './Panels';
+import { HERO_ID } from '../../core/types';
 import { Btn, fmt } from './atoms';
 
-interface Floater {
+interface Numero {
   id: number;
-  text: string;
   targetId: string;
-  tone: string;
+  text: string;
+  color: string;
+  crit: boolean;
+  scale: number;
 }
 
-let floaterSeq = 0;
+let numSeq = 0;
 
-/** Numeri che salgono sopra il bersaglio, letti dal log del core. */
-function useFloaters(): [Floater[], (n: number) => void] {
+/** Quanto è "grosso" un numero, da 0 a 1. */
+function power(amount: number): number {
+  if (amount <= 0) return 0;
+  return Math.max(0.12, Math.min(1, Math.log10(1 + amount) / 2.2));
+}
+
+/**
+ * I numeri che saltano.
+ *
+ * Stanno nell'HUD e non nella scena: sopra il tavolo, fra dadi che rotolano e
+ * schegge che volano, un numero si perde. Il 3D fa lo spettacolo — l'impatto,
+ * la scossa, le schegge — e l'HUD dice quanto (§11).
+ */
+function useNumeri(): Numero[] {
   const ctx = useGame((s) => s.ctx);
   const rev = useGame((s) => s.rev);
-  const [floaters, setFloaters] = useState<Floater[]>([]);
   const cursor = useRef(0);
+  const [numeri, setNumeri] = useState<Numero[]>([]);
 
   useEffect(() => {
     if (!ctx) return;
     const log = ctx.state.log;
     if (cursor.current > log.length) cursor.current = 0;
-    const fresh: Floater[] = [];
+
+    const fresh: Numero[] = [];
+    const add = (targetId: string, text: string, color: string, amount: number, crit = false) => {
+      numSeq += 1;
+      fresh.push({ id: numSeq, targetId, text, color, crit, scale: 0.9 + power(amount) * 1.1 });
+    };
+
     for (let i = cursor.current; i < log.length; i++) {
       const e = log[i];
       if (e.t === 'damage') {
-        floaterSeq += 1;
-        fresh.push({ id: floaterSeq, text: `−${fmt(e.amount)}`, targetId: e.targetId, tone: '#ff8b7a' });
+        add(e.targetId, `−${fmt(e.amount)}`, e.mult >= 2 ? '#ffd479' : '#ff9d86', e.amount, e.mult >= 2 || e.amount >= 15);
       } else if (e.t === 'heroHurt' && e.amount > 0) {
-        floaterSeq += 1;
-        fresh.push({ id: floaterSeq, text: `−${fmt(e.amount)}`, targetId: 'hero', tone: '#ff8b7a' });
+        add(HERO_ID, `−${fmt(e.amount)}`, '#ff6b6b', e.amount);
       } else if (e.t === 'heal') {
-        floaterSeq += 1;
-        fresh.push({ id: floaterSeq, text: `+${fmt(e.amount)}`, targetId: 'hero', tone: '#9be08a' });
+        add(HERO_ID, `+${fmt(e.amount)}`, '#8fe89a', e.amount);
       } else if (e.t === 'shield') {
-        floaterSeq += 1;
-        fresh.push({ id: floaterSeq, text: `🛡+${fmt(e.amount)}`, targetId: 'hero', tone: '#a8d8e8' });
+        add(HERO_ID, `🛡+${fmt(e.amount)}`, '#a8e0f5', e.amount);
+      } else if (e.t === 'vigor') {
+        add(HERO_ID, `♥+${e.amount}`, '#ff9aa4', e.amount);
       }
     }
     cursor.current = log.length;
     if (fresh.length === 0) return;
-    setFloaters((prev) => [...prev.slice(-12), ...fresh]);
-    const ids = fresh.map((f) => f.id);
-    const timer = setTimeout(() => setFloaters((prev) => prev.filter((f) => !ids.includes(f.id))), 950);
-    return () => clearTimeout(timer);
+
+    setNumeri((prev) => [...prev.slice(-8), ...fresh]);
+    const ids = new Set(fresh.map((n) => n.id));
+    window.setTimeout(() => setNumeri((prev) => prev.filter((n) => !ids.has(n.id))), 1250);
   }, [rev, ctx]);
 
-  return [floaters, () => { cursor.current = 0; }];
+  return numeri;
+}
+
+/**
+ * `place` non è un vezzo: le schede nemiche stanno a otto pixel dal bordo, e un
+ * numero che sale da lì esce dallo schermo prima di farsi leggere. Sotto la
+ * scheda ha tutto lo spazio per salirci sopra.
+ */
+function Numeri({
+  targetId, numeri, place = 'below',
+}: { targetId: string; numeri: Numero[]; place?: 'above' | 'below' }) {
+  const mine = numeri.filter((n) => n.targetId === targetId);
+  if (mine.length === 0) return null;
+  return (
+    <div
+      className={`pointer-events-none absolute inset-x-0 z-30 flex flex-col items-center
+        ${place === 'below' ? 'top-full' : '-top-2'}`}
+    >
+      {mine.map((n) => (
+        <span
+          key={n.id}
+          className={`numero ${n.crit ? 'crit-pop' : 'hit-pop'}`}
+          style={{
+            color: n.color,
+            fontSize: `${Math.round(21 * n.scale)}px`,
+            textShadow: n.crit ? `0 0 22px ${n.color}` : `0 0 12px ${n.color}`,
+          }}
+        >
+          {n.text}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * I veli a schermo intero: rosso quando l'eroe incassa, dorato quando entra oro.
+ * Sono l'unico effetto che copre tutto lo schermo, e durano mezzo secondo: più a
+ * lungo diventerebbero fastidio invece che colpo.
+ */
+function useVeils(): { blood: number; gold: number } {
+  const ctx = useGame((s) => s.ctx);
+  const rev = useGame((s) => s.rev);
+  const cursor = useRef(0);
+  const [veils, setVeils] = useState({ blood: 0, gold: 0 });
+
+  useEffect(() => {
+    if (!ctx) return;
+    const log = ctx.state.log;
+    if (cursor.current > log.length) cursor.current = 0;
+    let blood = 0;
+    let gold = 0;
+    for (let i = cursor.current; i < log.length; i++) {
+      const e = log[i];
+      if (e.t === 'heroHurt' && e.amount > 0) blood = Date.now();
+      if (e.t === 'death') gold = Date.now();
+    }
+    cursor.current = log.length;
+    if (blood || gold) setVeils((v) => ({ blood: blood || v.blood, gold: gold || v.gold }));
+  }, [rev, ctx]);
+
+  return veils;
 }
 
 export default function CombatScreen() {
@@ -66,7 +146,8 @@ export default function CombatScreen() {
   const doEndTurn = useGame((s) => s.doEndTurn);
   const rerollBlocked = useGame((s) => s.rerollBlocked);
   useGame((s) => s.rev);
-  const [floaters] = useFloaters();
+  const veils = useVeils();
+  const numeri = useNumeri();
 
   /*
    * Il trascinamento finisce dovunque si molli il pulsante, anche fuori dal
@@ -114,6 +195,9 @@ export default function CombatScreen() {
         <Table ctx={ctx} />
       </div>
 
+      {veils.blood > 0 && <div key={`b${veils.blood}`} className="blood-veil" />}
+      {veils.gold > 0 && <div key={`g${veils.gold}`} className="gold-veil" />}
+
       {/* ── barra alta ── */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-3">
         <div className="pointer-events-auto flex flex-col gap-2">
@@ -134,13 +218,7 @@ export default function CombatScreen() {
         {st.enemies.map((e) => (
           <div key={e.id} className="pointer-events-auto relative">
             <EnemyCard enemy={e} ctx={ctx} />
-            <div className="pointer-events-none absolute inset-x-0 top-6 flex flex-col items-center">
-              {floaters.filter((f) => f.targetId === e.id).map((f) => (
-                <span key={f.id} className="float-up font-hud text-xl font-black" style={{ color: f.tone }}>
-                  {f.text}
-                </span>
-              ))}
-            </div>
+            <Numeri targetId={e.id} numeri={numeri} />
           </div>
         ))}
       </div>
@@ -153,13 +231,7 @@ export default function CombatScreen() {
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3">
         <div className="pointer-events-auto relative">
           <HeroPanel ctx={ctx} />
-          <div className="pointer-events-none absolute inset-x-0 -top-2 flex flex-col items-center">
-            {floaters.filter((f) => f.targetId === 'hero').map((f) => (
-              <span key={f.id} className="float-up font-hud text-xl font-black" style={{ color: f.tone }}>
-                {f.text}
-              </span>
-            ))}
-          </div>
+          <Numeri targetId={HERO_ID} numeri={numeri} place="above" />
         </div>
 
         <div className="pointer-events-auto flex flex-col items-center gap-2 pb-1">

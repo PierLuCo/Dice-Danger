@@ -97,6 +97,36 @@ il chi quadro è 1,60 contro una soglia al 5% di 11,07.
 
 Il seed della run resta e fissa mappa, nemici e ricompense. I dadi no.
 
+### Effetti
+
+Il core racconta cos'è successo nel suo log (`damage`, `heal`, `shield`,
+`death`…) e `src/render/fx/` trasforma quel racconto in schegge, monete, onde
+d'urto e scosse. Vale ancora la regola 9: la scena legge un fatto e lo mette in
+scena, non decide niente.
+
+- **Particelle** (`fx/particles.tsx`): due `InstancedMesh` — schegge e monete —
+  riempiti a mano frame per frame. Per quanti effetti partano insieme, le draw
+  call restano due. Le monete sanno *puntare*: quando un nemico muore sbocciano
+  e poi filano dritte nel sacchetto.
+- **Onde e lampi** (`fx/shockwave.tsx`): anelli che si allargano e due luci
+  riciclate. Le luci dinamiche costano, quindi ce ne sono due in tutto.
+- **Scossa di camera** (`fx/cameraShake.tsx`): la camera resta fissa (§11), si
+  sposta di qualche centesimo per due decimi di secondo e torna dov'era.
+  L'intensità scala col logaritmo del danno.
+- **Numeri**: stanno nell'HUD, non sulla scena. Sopra il tavolo, fra dadi che
+  rotolano e schegge che volano, un numero si perde — il 3D fa l'impatto, l'HUD
+  dice quanto.
+
+### Sostituire le miniature con mesh tue
+
+Le miniature di default sono costruite con primitive, ma ognuna si sostituisce
+con un `.glb` senza toccare la logica: file in `public/models/`, una riga in
+`src/render/scene/customModels.ts`. I dettagli — convenzioni di origine, scala e
+orientamento — stanno in [`public/models/README.md`](public/models/README.md).
+
+Si sostituisce un pezzo alla volta: quello che non colleghi resta con le
+primitive.
+
 ### Trascinare il dado sul bersaglio
 
 Si prende il dado dal vassoio e lo si porta addosso al nemico. Mentre trascini,

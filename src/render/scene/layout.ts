@@ -1,11 +1,11 @@
 /** Le misure del tavolo, in unità di mondo. Camera fissa, mai orbit (§11). */
-export const TABLE = { w: 26, d: 22 };
+export const TABLE = { w: 34, d: 30 };
 
 export const TRAY = {
   x: 0,
-  z: -0.35,
+  z: 0.3,
   w: 8.8,
-  d: 4.0,
+  d: 3.4,
   /**
    * Sponde vere, non un bordino decorativo: un dado buttato da cinque unità
    * schizza ovunque, e quello che esce dal vassoio non ha tirato (§11).
@@ -17,14 +17,14 @@ export const TRAY = {
 export const DIE_SIZE = 0.86;
 
 export const CAMERA = {
-  position: [0, 15.2, 9.4] as [number, number, number],
+  position: [0, 12.0, 12.0] as [number, number, number],
   fov: 32,
-  target: [0, 0.2, -1.1] as [number, number, number],
+  target: [0, 0.7, -1.0] as [number, number, number],
 };
 
-export const HERO_SPOT: [number, number, number] = [-4.7, 0, 1.7];
-export const BAG_SPOT: [number, number, number] = [5.1, 0, 2.1];
-export const ENEMY_ROW_Z = -4.2;
+export const HERO_SPOT: [number, number, number] = [-6.3, 0, -0.3];
+export const BAG_SPOT: [number, number, number] = [6.3, 0, -0.3];
+export const ENEMY_ROW_Z = -3.4;
 
 export function enemySpot(slot: number, total: number): [number, number, number] {
   const span = Math.min(8.4, Math.max(2.4, total * 2.2));

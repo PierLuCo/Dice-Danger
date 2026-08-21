@@ -12,7 +12,7 @@ import { BOSS_MODIFIERS } from '../../core/bossModifiers';
 import { seedToString } from '../../core/rng';
 import { hpScaleFor, totalFights } from '../../core/run';
 import { useGame } from '../../store/gameStore';
-import { Btn, DieStrip, FaceChip, Panel, Tag } from './atoms';
+import { Btn, DieStrip, FaceChip, Panel, Tag, Ticker } from './atoms';
 
 // ─────────────────────────────────────────────────────────────
 // Titolo
@@ -189,9 +189,37 @@ export function MapParchment() {
 // Ricompense
 // ─────────────────────────────────────────────────────────────
 
+/** Le monete che sbocciano dal mucchio quando incassi il bottino. */
+function CoinBurst({ amount }: { amount: number }) {
+  const coins = Math.min(14, 5 + Math.round(amount / 12));
+  return (
+    <span className="relative inline-block h-0 w-0 align-middle">
+      {Array.from({ length: coins }, (_, i) => {
+        const a = (i / coins) * Math.PI * 2 + 0.4;
+        return (
+          <span
+            key={i}
+            className="coin-fly"
+            style={{
+              // le variabili le legge l'animazione in index.css
+              ['--dx' as string]: `${Math.cos(a) * (44 + (i % 3) * 22)}px`,
+              ['--dy' as string]: `${Math.sin(a) * (34 + (i % 4) * 16) - 26}px`,
+              ['--rot' as string]: `${(i % 2 ? 1 : -1) * 220}deg`,
+              animationDelay: `${i * 34}ms`,
+            }}
+          >
+            🪙
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 export function RewardScreen() {
   const rewards = useGame((s) => s.rewards);
   const run = useGame((s) => s.run);
+  const lastGold = useGame((s) => s.lastGold);
   const takeReward = useGame((s) => s.takeReward);
   const [accessoryFor, setAccessoryFor] = useState<number | null>(null);
   useGame((s) => s.rev);
@@ -200,11 +228,30 @@ export function RewardScreen() {
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-5 p-6">
       <h2 className="font-display text-3xl text-gold">Bottino</h2>
-      <p className="-mt-3 text-sm text-bone/60">Una scelta su tre. La build è una configurazione, non un inventario.</p>
+
+      {lastGold > 0 && (
+        <div className="pop -mt-3 flex items-center gap-2 rounded-full border border-gold/50 bg-gold/12 px-5 py-2">
+          <span className="text-2xl leading-none">🪙</span>
+          <CoinBurst amount={lastGold} />
+          <span className="numero text-2xl text-gold" style={{ WebkitTextStrokeWidth: '3px' }}>
+            +{lastGold}
+          </span>
+          <span className="font-hud text-xs text-gold/70">oro</span>
+          <span className="ml-3 font-hud text-xs text-bone/50">
+            in tasca: <Ticker value={run.loadout.gold} className="text-gold" />
+          </span>
+        </div>
+      )}
+
+      <p className="-mt-1 text-sm text-bone/60">Una scelta su tre. La build è una configurazione, non un inventario.</p>
 
       <div className="grid w-full max-w-4xl gap-3 md:grid-cols-3">
         {rewards.map((r, i) => (
-          <Panel key={i} className="flex flex-col gap-2">
+          <Panel
+            key={i}
+            className="flex flex-col gap-2 transition hover:-translate-y-1 hover:border-gold/60
+              hover:shadow-[0_10px_28px_rgba(0,0,0,0.5),0_0_22px_rgba(212,163,68,0.25)]"
+          >
             <div className="font-hud text-[10px] uppercase tracking-widest text-bone/50">
               {r.kind === 'upgradeFace' ? 'Potenziamento' : r.kind === 'newDie' ? 'Dado nuovo'
                 : r.kind === 'relic' ? 'Reliquia' : r.kind === 'accessory' ? 'Accessorio' : 'Oro'}
