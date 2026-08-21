@@ -207,11 +207,28 @@ export interface RolledDie {
   ephemeral: boolean;
   /** Piombo: già ritirato una volta questo turno. */
   retried: boolean;
+  /**
+   * Il dado è per aria: il risultato non c'è ancora.
+   * Con `rollSource: 'physics'` lo riempie il vassoio quando il dado si posa.
+   */
+  pending: boolean;
+  /** gli hook per-dado di questo tiro sono già stati eseguiti. */
+  hooked: boolean;
   /** 🔒 Ancora: torna in mano il turno prossimo sulla stessa faccia. */
   anchored: boolean;
 }
 
-export type CombatPhase = 'upkeep' | 'assign' | 'enemy' | 'won' | 'lost';
+export type CombatPhase = 'upkeep' | 'rolling' | 'assign' | 'enemy' | 'won' | 'lost';
+
+/**
+ * Chi decide che faccia esce.
+ *
+ * - `'rng'`: la estrae il core dall'RNG seedato. È la modalità headless — bot,
+ *   test, bilanciamento — dove un vassoio 3D non c'è.
+ * - `'physics'`: la decide il dado cadendo. Il core mette i dadi "per aria" e
+ *   aspetta che il vassoio riporti dove si sono posati.
+ */
+export type RollSource = 'rng' | 'physics';
 
 /** Moltiplicatori di layout, calcolati quando i dadi atterrano. */
 export interface TurnMods {
@@ -268,6 +285,8 @@ export interface CombatState {
   /** progressivo per gli uid dei dadi in mano: deterministico, quindi replayabile. */
   uidSeq: number;
   bossModifierId?: string;
+  /** chi decide il tiro in questo combattimento. */
+  rollSource: RollSource;
   /** true quando un numero ha sfondato Number.MAX_SAFE_INTEGER. */
   overflowed: boolean;
   /** danno totale inflitto, per le statistiche del bot. */

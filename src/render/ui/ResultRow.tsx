@@ -37,6 +37,7 @@ export default function ResultRow() {
   const hand = st.hand.filter((r) => !r.assigned);
   const spent = st.hand.filter((r) => r.assigned);
 
+  const rolling = st.phase === 'rolling';
   const companion = pendingOpts.wildUid ?? pendingOpts.sacrificeUid ?? pendingOpts.anchorUid;
   const prompt =
     pending === 'wild' ? '★ Scegli il dado da copiare'
@@ -52,8 +53,30 @@ export default function ResultRow() {
         </div>
       )}
 
+      {rolling && (
+        <div className="pop rounded-md border border-bone/25 bg-ink/85 px-3 py-1 font-hud text-xs text-bone/70">
+          I dadi stanno rotolando…
+        </div>
+      )}
+
       <div className="flex flex-wrap items-end justify-center gap-2">
         {hand.map((r) => {
+          if (r.pending) {
+            return (
+              <div
+                key={r.uid}
+                className="flex w-[92px] flex-col items-center gap-1 rounded-lg border border-ink/60 bg-wood-dark/60 p-1.5"
+              >
+                <span className="w-full truncate text-center text-[11px] text-bone/50">
+                  {ctx.die(r.dieId)?.name ?? '—'}
+                </span>
+                <span className="flex h-14 w-14 animate-pulse items-center justify-center rounded-md bg-ink/60 text-2xl text-bone/40">
+                  🎲
+                </span>
+                <span className="font-hud text-[10px] text-bone/40">per aria</span>
+              </div>
+            );
+          }
           const die = ctx.die(r.dieId);
           const face = effectiveFace(ctx, r);
           const isSelected = r.uid === selectedUid;
@@ -85,7 +108,7 @@ export default function ResultRow() {
       </div>
 
       <div className="flex min-h-[22px] flex-wrap items-center justify-center gap-1.5">
-        {multTags(ctx, hand.find((r) => r.uid === selectedUid) ?? hand[0] ?? { uid: '' } as RolledDie).map((t) => (
+        {!rolling && multTags(ctx, hand.find((r) => r.uid === selectedUid) ?? hand[0] ?? { uid: '' } as RolledDie).map((t) => (
           <Tag key={t} tone="#d4a344">{t}</Tag>
         ))}
         {spent.length > 0 && (

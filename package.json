@@ -12,7 +12,6 @@
     "test:watch": "vitest",
     "typecheck": "tsc -b --noEmit false --emitDeclarationOnly false --pretty",
     "sim": "tsx src/sim/balance.ts",
-    "gen:throws": "tsx scripts/gen-throws.ts",
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {

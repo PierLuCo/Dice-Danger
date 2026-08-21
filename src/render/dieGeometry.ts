@@ -4,6 +4,9 @@
  * La disposizione delle facce sul cubo **non cambia mai** (§11): il giocatore
  * deve poter costruire la mappa mentale del dado — quella mappa *è* la build.
  * Facce opposte: 0↔5, 1↔4, 2↔3.
+ *
+ * `faceUp` è il punto in cui il tavolo legge il risultato: il dado si posa, si
+ * guarda quale asse punta in alto, e quella è la faccia uscita.
  */
 import { Quaternion, Vector3 } from 'three';
 import type { FaceIndex } from '../core/types';
@@ -77,55 +80,3 @@ export function quaternionForFaceUp(index: FaceIndex, spin = 0): Quaternion {
   if (spin !== 0) q.premultiply(rot(UP, spin));
   return q;
 }
-
-/**
- * Il gruppo di simmetria del cubo: le 24 rotazioni che lo mappano in sé.
- * Servono alla fisica (§11): applicando una di queste all'orientazione
- * iniziale, la traiettoria resta identica e cambia solo *quale* faccia
- * arriva in alto. È il trucco che fa recitare la fisica senza barare.
- */
-export function cubeSymmetries(): Quaternion[] {
-  const out: Quaternion[] = [];
-  const axes = [
-    new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1),
-  ];
-  const seen = new Set<string>();
-
-  const push = (q: Quaternion) => {
-    const key = [q.x, q.y, q.z, q.w].map((v) => (Math.abs(v) < 1e-6 ? 0 : Number(v.toFixed(4)))).join(',');
-    const negKey = [-q.x, -q.y, -q.z, -q.w].map((v) => (Math.abs(v) < 1e-6 ? 0 : Number(v.toFixed(4)))).join(',');
-    if (seen.has(key) || seen.has(negKey)) return;
-    seen.add(key);
-    out.push(q.clone());
-  };
-
-  for (let a = 0; a < 4; a++) {
-    for (let b = 0; b < 4; b++) {
-      for (let c = 0; c < 4; c++) {
-        const q = new Quaternion()
-          .setFromAxisAngle(axes[0], (a * Math.PI) / 2)
-          .multiply(new Quaternion().setFromAxisAngle(axes[1], (b * Math.PI) / 2))
-          .multiply(new Quaternion().setFromAxisAngle(axes[2], (c * Math.PI) / 2));
-        push(q);
-      }
-    }
-  }
-  return out;
-}
-
-/**
- * La rotazione di simmetria Q tale che Q · asse(wanted) = asse(landed).
- * Moltiplicando l'orientazione iniziale registrata per Q (a destra, cioè nel
- * frame locale), la faccia `wanted` finisce dove il lancio registrato aveva
- * fatto finire `landed`.
- */
-export function symmetryMapping(wanted: FaceIndex, landed: FaceIndex): Quaternion {
-  if (wanted === landed) return new Quaternion();
-  const target = faceAxis(landed);
-  for (const q of SYMMETRIES) {
-    if (faceAxis(wanted).applyQuaternion(q).distanceTo(target) < 1e-6) return q.clone();
-  }
-  return new Quaternion();
-}
-
-export const SYMMETRIES = cubeSymmetries();

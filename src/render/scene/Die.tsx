@@ -21,6 +21,14 @@ export interface DieMeshProps {
   dimmed?: boolean;
   locked?: boolean;
   onClick?: () => void;
+  /** premere sul dado comincia il trascinamento. */
+  onPointerDown?: () => void;
+  /**
+   * false = il dado non intercetta il puntatore. Serve al dado in mano e a
+   * quello in volo: se raccogliessero i click coprirebbero il piano di
+   * trascinamento e il trascinamento si interromperebbe da solo.
+   */
+  interactive?: boolean;
 }
 
 /**
@@ -28,7 +36,11 @@ export interface DieMeshProps {
  * Lo condividono il dado animato e quello con fisica — la mesh non sa quale
  * dei due la sta muovendo.
  */
-export function DieMesh({ uid, faces, tint, selected, dimmed, locked, onClick }: DieMeshProps) {
+const NO_RAYCAST = () => null;
+
+export function DieMesh({
+  uid, faces, tint, selected, dimmed, locked, onClick, onPointerDown, interactive = true,
+}: DieMeshProps) {
   const materials = useMemo(
     () =>
       MATERIAL_ORDER.map((i) => ({
@@ -43,8 +55,10 @@ export function DieMesh({ uid, faces, tint, selected, dimmed, locked, onClick }:
       <mesh
         castShadow
         receiveShadow
+        raycast={interactive ? undefined : NO_RAYCAST}
         onClick={(e) => { e.stopPropagation(); onClick?.(); }}
-        onPointerOver={() => { document.body.style.cursor = onClick ? 'pointer' : 'default'; }}
+        onPointerDown={(e) => { e.stopPropagation(); onPointerDown?.(); }}
+        onPointerOver={() => { document.body.style.cursor = onClick || onPointerDown ? 'grab' : 'default'; }}
         onPointerOut={() => { document.body.style.cursor = 'default'; }}
       >
         <boxGeometry args={[DIE_SIZE, DIE_SIZE, DIE_SIZE]} />
@@ -94,8 +108,8 @@ export interface DieProps extends DieMeshProps {
 }
 
 export default function Die({
-  uid, faces, faceIndex, position, tint, selected, dimmed, locked, rollKey, onClick,
-  mode = 'drop', restQuaternion,
+  uid, faces, faceIndex, position, tint, selected, dimmed, locked, rollKey, onClick, onPointerDown,
+  interactive = true, mode = 'drop', restQuaternion,
 }: DieProps) {
   const group = useRef<Group>(null);
   const mesh = useRef<Mesh>(null);
@@ -156,6 +170,8 @@ export default function Die({
         dimmed={dimmed}
         locked={locked}
         onClick={onClick}
+        onPointerDown={onPointerDown}
+        interactive={interactive}
       />
     </group>
   );

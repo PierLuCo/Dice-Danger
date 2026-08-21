@@ -19,7 +19,7 @@ Tra un combattimento e l'altro non trovi oggetti generici: **modifichi i dadi**.
 
 ## 2. I tre pilastri (da non tradire mai)
 
-1. **La dea bendata decide il tiro, mai il codice.** Il risultato dei dadi è casuale puro. La fisica 3D non decide niente: recita un risultato già estratto.
+1. **La dea bendata decide il tiro, mai il codice.** Il risultato dei dadi è casuale puro — e la dea bendata *è la fisica*. I dadi cadono da alto, rotolano, si urtano, e la faccia che resta in alto è il risultato: il codice lo scopre in quel momento, non prima. Nessun tiro precalcolato, nessuna faccia decisa e poi recitata.
 2. **La progressione è chirurgia sul dado.** Non "trovi la spada +2". Riscrivi le facce. La build è una configurazione, non un inventario.
 3. **Rompere il gioco è l'obiettivo.** Numeri giganti, moltiplicatori a catena, overflow celebrato. L'unica cosa che si taglia sono i turni che non finiscono.
 
@@ -214,7 +214,7 @@ interface Intent {
 2. Pesca 4 dadi dal sacchetto + tutti i dadi `isSignature` e quelli con accessorio **Cera**
 3. Tira tutti i dadi pescati
 4. Il giocatore assegna, **uno alla volta**, vedendo il risultato di ciascuno prima del successivo
-5. **Reroll** (3 cariche): rilancia *tutti* i dadi non ancora assegnati, mai un sottoinsieme
+5. **Reroll** (3 cariche): ributta *tutti* i dadi non ancora assegnati, mai un sottoinsieme — e **solo finché non hai assegnato niente**. Il rilancio serve a sistemare la mano di partenza: appena tocchi il primo dado hai cominciato a giocare il turno, e quello che è in tavola resta in tavola
 6. I dadi assegnati vanno negli scarti
 7. I nemici eseguono l'intento
 8. **Lo scudo svanisce.** Overshieldare è spreco.
@@ -389,30 +389,64 @@ La cornice diegetica risolve la coerenza artistica: è tutto materiale da gioco 
      [ HUD 2D: i risultati · reroll · reliquie ]
 ```
 
-### La fisica recita, non decide
+### La fisica decide
 
 **Ordine obbligatorio:**
-1. Il core estrae il risultato (`faceIndex` per ogni dado)
-2. Poi i dadi volano con fisica vera
-3. Il risultato era già scritto
+1. Il core mette i dadi *per aria* — senza risultato
+2. I dadi cadono, con fisica vera e condizioni iniziali casuali
+3. Quando si posano, il vassoio riporta al core la faccia rimasta in alto
 
-**Come atterrano giusti senza barare visibilmente:** si precalcola offline una libreria di ~200 lanci registrati, sapendo per ognuno quale slot-faccia finisce in alto. A runtime si pesca un lancio e si applica al dado una **rotazione iniziale** che porta la faccia desiderata in quello slot. La fisica poi gira libera: nessuno snap finale, nessun ritocco a metà volo.
+Non c'è nessuna libreria di lanci registrati e nessuna rotazione iniziale
+calcolata: il dado parte da cinque unità di altezza con orientamento e velocità
+casuali, sbatte contro le sponde e contro gli altri dadi, e quello che esce esce.
 
-La disposizione delle facce sul cubo **non cambia mai**. Il giocatore deve poter costruire la mappa mentale del dado — quella mappa *è* la build.
+**Un dado in bilico non ha un risultato.** Se si ferma appoggiato a una sponda o
+a un altro dado, gli si dà una spinta e si aspetta ancora — e se proprio non ne
+vuole sapere, si ributta. Quello che non si fa mai è fermarlo a metà rimbalzo:
+la faccia che aveva in quel momento non è una faccia estratta a caso, è la faccia
+che stava capitando. Sarebbe un dado truccato.
+
+**Un dado fuori dal vassoio non ha tirato** e si ributta, come al tavolo vero.
+
+La disposizione delle facce sul cubo **non cambia mai**. Il giocatore deve poter
+costruire la mappa mentale del dado — quella mappa *è* la build.
+
+### Il dado è equo, e si dimostra
+
+Se è la fisica a decidere, la fisica va interrogata. `freeThrow.test.ts` tira
+qualche migliaio di dadi headless con gli stessi parametri e le stesse regole di
+posa del gioco, e verifica che nessuna faccia sia favorita (chi quadro sotto la
+soglia all'1%). Sulla misura completa — 45.000 dadi — il chi quadro è **1,60**
+contro una soglia al 5% di 11,07: nessuna faccia devia dal sesto più dello 0,2%.
+
+Non c'è più niente di deterministico nel tiro, e non deve esserci: il seed della
+run continua a fissare mappa, nemici e ricompense, ma i dadi no.
 
 ### Il vassoio non è decorativo
 I dadi con fisica schizzano ovunque. Il dice tray con sponde alzate è insieme elemento diegetico e necessità fisica.
 
 ### Il budget di pazienza
-~4 tiri per combattimento × 18 combattimenti = **oltre 70 lanci a run**. Un'animazione bellissima vista 70 volte è un pedaggio.
+~2 tiri per combattimento × 18 combattimenti = **oltre 35 lanci a run**. Un tiro
+vero costa tempo, e quel tempo va speso una volta sola per turno.
 
-- Lancio **0.6s max**, dadi che partono già vicini al piano
-- **Click = snap immediato** al risultato, sempre disponibile
-- Il reroll non rilancia da capo: i dadi saltano sul posto
-- Volo lungo e cinematografico **solo** per i momenti: primo tiro del boss, catena del Dado Pesato (il dado atterra, si illumina, risalta da solo)
+- Posa in **~1,7s** in media, 2,3s nel novanta per cento dei casi
+- Il rilancio è una risorsa scarsa e si chiude col primo dado assegnato: i lanci
+  per turno restano pochi
+- Chi ha fretta ha l'interruttore **Dadi rapidi**, che salta la fisica
 
 ### Leggibilità
 In prospettiva le facce non si leggono. **`ResultRow.tsx` duplica sempre i risultati in 2D**, grandi e chiari, sotto il vassoio. Il dado fisico è lo spettacolo, l'HUD è l'informazione. Il giocatore non deve mai strizzare gli occhi.
+
+### Trascinare, non cliccare
+
+Il dado si assegna **prendendolo e portandolo addosso al bersaglio**. Mentre lo
+trascini il tavolo accende un anello sotto ogni bersaglio lecito e lo illumina su
+quello agganciato: un dado che non può colpire nessuno si vede subito, invece di
+sembrare rotto. Al rilascio il dado vola addosso al bersaglio con un arco, e
+l'assegnazione si chiude **quando arriva** — così il numero che salta fuori è
+sincronizzato col colpo.
+
+Il click resta, per chi preferisce: seleziona il dado, poi il bersaglio.
 
 ### Asset
 
@@ -483,8 +517,9 @@ Tavolo, vassoio, mini, luci, camera. Nessuna fisica: i dadi appaiono già col ri
 ✅ **Fatto quando:** la scena è bella da guardare e il gioco della Fase 2 funziona identico.
 
 ### Fase 7 — Fisica
-Rapier, libreria di lanci precalcolati, rotazione iniziale, snap su click.
-✅ **Fatto quando:** 200 lanci consecutivi atterrano tutti sulla faccia corretta e il tempo medio sta sotto 0.6s.
+Rapier, tiro libero da alto, lettura della faccia posata, gestione dei dadi in
+bilico e di quelli fuori vassoio, trascinamento sul bersaglio.
+✅ **Fatto quando:** qualche migliaio di lanci headless non favorisce nessuna faccia (chi quadro sotto la soglia all'1%), nessun dado resta per aria, e la mediana di posa sta sotto i 3s.
 
 ### Fase 8 — Polish
 Bolle di intento, animazioni delle mini, SFX, screen shake sulle catene, notazione scientifica e glitch sull'overflow, achievement.
@@ -501,7 +536,8 @@ Bolle di intento, animazioni delle mini, SFX, screen shake sulle catene, notazio
 6. **Ogni faccia/dado/reliquia nuovo ha un test** che ne verifica l'effetto in isolamento.
 7. **Nessun effetto nemico tocca i dadi posseduti.** Solo la mano, solo temporaneamente.
 8. **Prima di indebolire qualcosa, controllare l'output del bot.** Il default è spostare in rarità, non nerfare.
-9. **Il 3D non sa nulla di gioco.** Riceve `faceIndex` e li mostra.
+9. **Il 3D non sa nulla di gioco.** È il vassoio che decide il tiro, ma non conosce nessuna regola: riporta un fatto fisico — «questo dado si è posato su questa faccia» — e cosa quel fatto significhi lo stabilisce `src/core`. L'unico punto di contatto è `reportRoll`.
+10. **Non fermare mai un dado a metà volo.** Un dado bloccato si posa sulla faccia che stava capitando, e quella non è casuale. Se ci mette troppo si ributta.
 
 ---
 
@@ -566,9 +602,55 @@ motore.
 riproducibilità è garantita dall'RNG seedato, non dall'immutabilità. Lo store
 zustand incrementa un contatore `rev` a ogni mutazione per far ridisegnare React.
 
-### A.7 Corsie e gruppi di collisione dei dadi
+### A.7 Il tiro libero, e cosa è costato
 
-I lanci della libreria sono registrati con un dado solo nel vassoio. A runtime ce
-ne sono cinque o sei: se si urtassero, il risultato registrato non varrebbe più.
-I dadi quindi collidono con il vassoio ma **non fra loro**, e la libreria è divisa
-in sei corsie — un dado per corsia, così non si sovrappongono nemmeno all'occhio.
+Nella prima stesura la fisica *recitava*: il core estraeva la faccia, e una
+libreria di ~210 lanci registrati offline veniva ruotata con una delle 24
+simmetrie del cubo per far uscire quella voluta. Funzionava — 1260 lanci
+verificati — ma il tiro non era un tiro.
+
+Adesso decide la fisica. Quello che è andato via:
+
+- la libreria di lanci (`throwLibrary`) e il generatore offline;
+- la mappatura per simmetria del cubo (`symmetryMapping`, le 24 rotazioni);
+- i test di determinismo del tiro e le corsie che li tenevano validi.
+
+Quello che è arrivato al loro posto:
+
+- **i dadi si urtano fra loro.** Non c'è più un risultato registrato da
+  proteggere, quindi non servono più gruppi di collisione separati: due dadi
+  possono impilarsi, ed è giusto così.
+- **le sponde sono diventate vere.** Da 0,5 a 1,15 unità: un dado buttato da
+  cinque unità scavalca un bordino, e un dado uscito dal vassoio non ha tirato.
+  Sotto c'è anche un pavimento, perché il primo tentativo li faceva cadere nel
+  vuoto e restavano per aria per sempre.
+- **un'escalation per i dadi in bilico**: qualche spinta, poi si ributta, e solo
+  all'ultimo lo si appoggia sulla faccia più vicina.
+- **il test di determinismo è diventato un test di equità.** Non c'è più niente
+  da riprodurre, ma c'è qualcosa di più importante da dimostrare: che il dado non
+  sia truccato.
+
+Il seed della run resta: fissa mappa, nemici e ricompense. I dadi no.
+
+### A.8 Il rilancio si chiude col primo dado
+
+Il §7 dà tre cariche di rilancio senza dire fino a quando. Se restassero
+disponibili a turno iniziato, il giocatore potrebbe assegnare i due dadi buoni e
+poi ributtare i tre scarti — cioè scegliere due volte, tenendo il meglio di
+entrambe le mani.
+
+Il rilancio serve a sistemare **la mano di partenza**, e si chiude appena tocchi
+il primo dado. Quello che è in tavola resta in tavola.
+
+### A.9 Perché il core ha due sorgenti di tiro
+
+`CombatState.rollSource` vale `'physics'` nel gioco e `'rng'` in headless.
+
+Non è un doppione: senza la modalità `'rng'` il bot di simulazione dovrebbe
+istanziare un mondo Rapier per ogni tiro — decine di milioni per una tornata di
+bilanciamento — e `src/core` dovrebbe conoscere la fisica, violando l'invariante
+del §4. Con `'rng'` il core resta puro e il bot gira a 600 run al secondo.
+
+Le due sorgenti sono statisticamente la stessa cosa, ed è il test di equità a
+garantirlo: se la fisica smettesse di essere uniforme, i dati del bot
+smetterebbero di descrivere il gioco, e il test cadrebbe prima.

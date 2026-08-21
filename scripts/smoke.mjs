@@ -36,8 +36,17 @@ await page.locator('button:has-text("Combattimento"), button:has-text("Élite")'
 await page.waitForTimeout(1500);
 await shot('03-combat');
 
+const settled = async () => {
+  for (let i = 0; i < 50; i++) {
+    if (!(await page.locator('text=per aria').count())) return true;
+    await page.waitForTimeout(300);
+  }
+  return false;
+};
+
 // gioca: seleziona ogni dado e assegna al primo bersaglio possibile
 for (let turn = 0; turn < 12; turn++) {
+  if (!(await settled())) break;
   if (await page.locator('text=Bottino').count()) break;
   const dice = page.locator('button:has-text("indice")');
   const n = await dice.count();

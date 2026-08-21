@@ -4,7 +4,11 @@ import {
   assignVeto,
   endTurn,
   legalTargets,
+  makeCtx,
+  pendingDice,
+  reportRoll,
   reroll,
+  rerollVeto,
   simulate,
   startCombat,
   type CombatAction,
@@ -59,6 +63,26 @@ describe('macchina a stati del combattimento', () => {
     expect(reroll(ctx)).toBe(true);
     expect(reroll(ctx)).toBe(false);
     expect(ctx.state.rerolls).toBe(0);
+  });
+
+  it('il rilancio si chiude appena assegni il primo dado', () => {
+    const { ctx } = fight([monoDie('a', 'dmg1'), monoDie('b', 'dmg1')], ['bossImpaziente']);
+    expect(rerollVeto(ctx)).toBeNull();
+
+    assign(ctx, handUids(ctx)[0], 'bossImpaziente@0');
+
+    expect(rerollVeto(ctx)).toMatch(/mano di partenza/);
+    expect(reroll(ctx)).toBe(false);
+    expect(ctx.state.rerolls).toBe(3);
+  });
+
+  it('il rilancio torna disponibile al turno dopo', () => {
+    const { ctx } = fight([monoDie('a', 'dmg1'), monoDie('b', 'dmg1')], ['bossImpaziente']);
+    assign(ctx, handUids(ctx)[0], 'bossImpaziente@0');
+    expect(reroll(ctx)).toBe(false);
+    endTurn(ctx);
+    expect(rerollVeto(ctx)).toBeNull();
+    expect(reroll(ctx)).toBe(true);
   });
 
   it('lo scudo svanisce a fine turno (ma non per il Mercenario)', () => {
@@ -121,6 +145,78 @@ describe('macchina a stati del combattimento', () => {
     const shdUid = ctx.state.hand.find((r) => r.dieId === 's')!.uid;
     expect(legalTargets(ctx, atkUid).length).toBe(2);
     expect(legalTargets(ctx, shdUid)).toEqual([HERO_ID]);
+  });
+});
+
+describe('il tiro deciso dal vassoio', () => {
+  const build = () => {
+    const loadout = bareLoadout([
+      customDie('a', ['dmg1', 'dmg2', 'dmg3', 'shd1', 'shd2', 'empty']),
+      customDie('b', ['dmg2', 'empty', 'dmg1', 'shd1', 'empty', 'heal1']),
+    ]);
+    const state = startCombat(loadout, ['bossImpaziente'], { seed: 5, rollSource: 'physics' });
+    return { ctx: makeCtx(state, loadout), loadout };
+  };
+
+  it('i dadi restano per aria finché il vassoio non riporta dove si sono posati', () => {
+    const { ctx } = build();
+    expect(ctx.state.phase).toBe('rolling');
+    expect(pendingDice(ctx.state).length).toBe(2);
+    // finché sono in volo non si assegna e non si rilancia
+    expect(rerollVeto(ctx)).toMatch(/per aria/);
+    const first = ctx.state.hand[0];
+    expect(assignVeto(ctx, first.uid, 'bossImpaziente@0')).toBeTruthy();
+  });
+
+  it('quando tutti si posano il turno si apre, con la faccia che ha deciso la fisica', () => {
+    const { ctx } = build();
+    const [d1, d2] = ctx.state.hand;
+    expect(reportRoll(ctx, d1.uid, 4)).toBe(true);
+    expect(ctx.state.phase).toBe('rolling');
+    expect(reportRoll(ctx, d2.uid, 2)).toBe(true);
+
+    expect(ctx.state.phase).toBe('assign');
+    expect(d1.faceIndex).toBe(4);
+    expect(d2.faceIndex).toBe(2);
+    expect(pendingDice(ctx.state).length).toBe(0);
+  });
+
+  it('i moltiplicatori di layout si leggono dalle facce riportate', () => {
+    const { ctx } = build();
+    const [d1, d2] = ctx.state.hand;
+    reportRoll(ctx, d1.uid, 3);
+    reportRoll(ctx, d2.uid, 3);
+    expect(ctx.state.turnMods.pairUids.length).toBe(2);
+  });
+
+  it('un dado già posato non si riporta due volte', () => {
+    const { ctx } = build();
+    const [d1, d2] = ctx.state.hand;
+    reportRoll(ctx, d1.uid, 1);
+    expect(reportRoll(ctx, d1.uid, 5)).toBe(false);
+    expect(d1.faceIndex).toBe(1);
+    reportRoll(ctx, d2.uid, 0);
+    expect(reportRoll(ctx, d2.uid, 5)).toBe(false);
+  });
+
+  it('il rilancio rimanda tutto per aria', () => {
+    const { ctx } = build();
+    const [d1, d2] = ctx.state.hand;
+    reportRoll(ctx, d1.uid, 1);
+    reportRoll(ctx, d2.uid, 0);
+    expect(ctx.state.phase).toBe('assign');
+
+    expect(reroll(ctx)).toBe(true);
+    expect(ctx.state.phase).toBe('rolling');
+    expect(pendingDice(ctx.state).length).toBe(2);
+    expect(ctx.state.rerolls).toBe(2);
+  });
+
+  it('in modalità headless il tiro esce subito: bot e test non aspettano nessuno', () => {
+    const { ctx } = fight([monoDie('a', 'dmg1')], ['bossImpaziente']);
+    expect(ctx.state.rollSource).toBe('rng');
+    expect(ctx.state.phase).toBe('assign');
+    expect(pendingDice(ctx.state).length).toBe(0);
   });
 });
 

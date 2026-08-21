@@ -1,34 +1,21 @@
 /**
- * Il mondo fisico "di riferimento", condiviso fra il generatore offline della
- * libreria e i test che la verificano.
+ * Il vassoio "di riferimento", headless.
  *
- * Non viene mai importato dal gioco: il browser costruisce lo stesso mondo con
- * @react-three/rapier, a partire dagli stessi parametri di `physicsConfig`.
+ * Non serve più a registrare lanci: serve a **misurare** se il tiro libero è
+ * equo. Se la fisica decide il risultato, la fisica deve essere una dea bendata
+ * e non una truccata — e l'unico modo per saperlo è tirare qualche decina di
+ * migliaia di volte e contare.
  */
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Quaternion } from 'three';
 import type { FaceIndex } from '../core/types';
-import { faceAxis, faceUp } from './dieGeometry';
-import { PHYSICS, TRAY_FLOOR_Y } from './physicsConfig';
+import { PHYSICS } from './physicsConfig';
 import { TRAY } from './scene/layout';
+import { rollThrow as rollThrowFor, type FreeThrow } from './freeThrow';
+import { isCalm, isFlat, nudgeVector, readFace } from './settle';
+import { insideTray } from './trayBounds';
 
-export interface SimInput {
-  p: [number, number, number];
-  q: [number, number, number, number];
-  lv: [number, number, number];
-  av: [number, number, number];
-}
-
-export interface SimResult {
-  up: FaceIndex;
-  steps: number;
-  ms: number;
-  flat: boolean;
-  inside: boolean;
-  land: [number, number, number];
-  /** orientazione a riposo: la scena la usa per posare il dado senza scatti. */
-  rest: [number, number, number, number];
-}
+export { insideTray };
 
 let ready = false;
 
@@ -61,6 +48,8 @@ export function buildWorld(): RAPIER.World {
     );
   };
 
+  // il piano del tavolo: rete di sicurezza per i dadi che scavalcano le sponde
+  box(fixed(0, -0.3, 0), 30, 0.15, 30);
   box(fixed(TRAY.x, 0, TRAY.z), halfW, TRAY.thickness / 2, halfD);
   box(fixed(TRAY.x, wallH / 2, TRAY.z - halfD - t / 2), halfW + t, wallH, t / 2);
   box(fixed(TRAY.x, wallH / 2, TRAY.z + halfD + t / 2), halfW + t, wallH, t / 2);
@@ -70,58 +59,142 @@ export function buildWorld(): RAPIER.World {
   return world;
 }
 
-export function simulateThrow(world: RAPIER.World, input: SimInput): SimResult {
-  const body = world.createRigidBody(
-    RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(input.p[0], input.p[1], input.p[2])
-      .setRotation({ x: input.q[0], y: input.q[1], z: input.q[2], w: input.q[3] })
-      .setLinvel(input.lv[0], input.lv[1], input.lv[2])
-      .setAngvel({ x: input.av[0], y: input.av[1], z: input.av[2] })
-      .setLinearDamping(PHYSICS.die.linearDamping)
-      .setAngularDamping(PHYSICS.die.angularDamping)
-      .setCcdEnabled(true),
-  );
-  const h = PHYSICS.die.half;
-  world.createCollider(
-    RAPIER.ColliderDesc.cuboid(h, h, h)
-      .setDensity(PHYSICS.die.density)
-      .setRestitution(PHYSICS.die.restitution)
-      .setFriction(PHYSICS.die.friction),
-    body,
-  );
+export interface ThrowOutcome {
+  faces: FaceIndex[];
+  /** secondi impiegati dall'ultimo dado a posarsi. */
+  seconds: number;
+  /** quante spinte è servito dare per raddrizzare dadi in bilico. */
+  nudges: number;
+  /** quanti dadi sono usciti dal vassoio e sono stati ributtati. */
+  rethrows: number;
+  /** quanti dadi non si sono posati entro il tempo massimo. */
+  timeouts: number;
+}
 
+
+
+/**
+ * Tira `throws.length` dadi insieme — si urtano fra loro, come nel gioco — e
+ * aspetta che si posino tutti, dando una spinta a chi resta in bilico.
+ */
+export function simulateThrows(
+  world: RAPIER.World,
+  throws: FreeThrow[],
+  rand: () => number,
+): ThrowOutcome {
+  const h = PHYSICS.die.half;
+  const bodies = throws.map((t) => {
+    const body = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(t.position[0], t.position[1], t.position[2])
+        .setRotation({ x: t.rotation[0], y: t.rotation[1], z: t.rotation[2], w: t.rotation[3] })
+        .setLinvel(t.linvel[0], t.linvel[1], t.linvel[2])
+        .setAngvel({ x: t.angvel[0], y: t.angvel[1], z: t.angvel[2] })
+        .setLinearDamping(PHYSICS.die.linearDamping)
+        .setAngularDamping(PHYSICS.die.angularDamping)
+        .setCcdEnabled(true),
+    );
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(h, h, h)
+        .setDensity(PHYSICS.die.density)
+        .setRestitution(PHYSICS.die.restitution)
+        .setFriction(PHYSICS.die.friction),
+      body,
+    );
+    return body;
+  });
+
+  const calm = new Array(bodies.length).fill(0);
+  const done = new Array<FaceIndex | null>(bodies.length).fill(null);
+  const rethrown = new Array(bodies.length).fill(0);
+  const nudged = new Array(bodies.length).fill(0);
+  const q = new Quaternion();
+  let nudges = 0;
+  let rethrows = 0;
+  let timeouts = 0;
   let steps = 0;
-  let calm = 0;
-  for (; steps < PHYSICS.maxSteps; steps++) {
+  const maxSteps = Math.ceil(PHYSICS.maxFlightSeconds / PHYSICS.timeStep) * 3;
+
+  while (done.some((f) => f === null) && steps < maxSteps) {
     world.step();
-    const lv = body.linvel();
-    const av = body.angvel();
-    const slow =
-      Math.hypot(lv.x, lv.y, lv.z) < PHYSICS.settleLinVel &&
-      Math.hypot(av.x, av.y, av.z) < PHYSICS.settleAngVel;
-    calm = slow ? calm + 1 : 0;
-    if (calm >= 8) break;
+    steps += 1;
+
+    for (let i = 0; i < bodies.length; i++) {
+      if (done[i] !== null) continue;
+      const b = bodies[i];
+      const lv = b.linvel();
+      const av = b.angvel();
+      if (!isCalm(Math.hypot(lv.x, lv.y, lv.z), Math.hypot(av.x, av.y, av.z))) {
+        calm[i] = 0;
+        continue;
+      }
+      calm[i] += 1;
+      if (calm[i] < PHYSICS.settleFrames) continue;
+
+      const rot = b.rotation();
+      const pos = b.translation();
+      q.set(rot.x, rot.y, rot.z, rot.w);
+
+      // fuori dal vassoio non ha tirato: si rimette in aria
+      if (!insideTray(pos.x, pos.y, pos.z) && rethrown[i] < PHYSICS.maxRethrows) {
+        rethrown[i] += 1;
+        rethrows += 1;
+        const t = rollThrowFor(rand, i, bodies.length);
+        b.setTranslation({ x: t.position[0], y: t.position[1], z: t.position[2] }, true);
+        b.setRotation({ x: t.rotation[0], y: t.rotation[1], z: t.rotation[2], w: t.rotation[3] }, true);
+        b.setLinvel({ x: t.linvel[0], y: t.linvel[1], z: t.linvel[2] }, true);
+        b.setAngvel({ x: t.angvel[0], y: t.angvel[1], z: t.angvel[2] }, true);
+        calm[i] = 0;
+        continue;
+      }
+
+      if (isFlat(q)) {
+        done[i] = readFace(q);
+        continue;
+      }
+
+      // in bilico: prima qualche spinta, poi lo si ributta, poi lo si appoggia
+      if (nudged[i] < PHYSICS.maxNudges) {
+        nudged[i] += 1;
+        const n = nudgeVector(rand);
+        b.applyImpulse(n, true);
+        b.applyTorqueImpulse({ x: n.z * 0.4, y: 0, z: -n.x * 0.4 }, true);
+        calm[i] = 0;
+        nudges += 1;
+        continue;
+      }
+      if (rethrown[i] < PHYSICS.maxRethrows) {
+        rethrown[i] += 1;
+        rethrows += 1;
+        const t = rollThrowFor(rand, i, bodies.length);
+        b.setTranslation({ x: t.position[0], y: t.position[1], z: t.position[2] }, true);
+        b.setRotation({ x: t.rotation[0], y: t.rotation[1], z: t.rotation[2], w: t.rotation[3] }, true);
+        b.setLinvel({ x: t.linvel[0], y: t.linvel[1], z: t.linvel[2] }, true);
+        b.setAngvel({ x: t.angvel[0], y: t.angvel[1], z: t.angvel[2] }, true);
+        calm[i] = 0;
+        nudged[i] = 0;
+        continue;
+      }
+      done[i] = readFace(q);
+    }
   }
 
-  const rot = body.rotation();
-  const pos = body.translation();
-  const q = new Quaternion(rot.x, rot.y, rot.z, rot.w);
-  const up = faceUp(q);
-  const flat = faceAxis(up).applyQuaternion(q).y > 0.995;
+  // Se qualcuno non si è posato entro il tempo massimo, si legge com'è.
+  for (let i = 0; i < bodies.length; i++) {
+    if (done[i] === null) {
+      timeouts += 1;
+      const rot = bodies[i].rotation();
+      q.set(rot.x, rot.y, rot.z, rot.w);
+      done[i] = readFace(q);
+    }
+    world.removeRigidBody(bodies[i]);
+  }
 
-  const halfW = TRAY.w / 2 - PHYSICS.die.half;
-  const halfD = TRAY.d / 2 - PHYSICS.die.half;
-  const inside =
-    Math.abs(pos.x - TRAY.x) < halfW &&
-    Math.abs(pos.z - TRAY.z) < halfD &&
-    pos.y < TRAY_FLOOR_Y + 1.2;
-
-  world.removeRigidBody(body);
-
-  const count = steps + 1;
   return {
-    up, steps: count, ms: count * PHYSICS.timeStep * 1000, flat, inside,
-    land: [pos.x, pos.y, pos.z],
-    rest: [q.x, q.y, q.z, q.w],
+    faces: done as FaceIndex[],
+    seconds: steps * PHYSICS.timeStep,
+    nudges,
+    rethrows,
+    timeouts,
   };
 }

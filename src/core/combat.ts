@@ -13,6 +13,7 @@
  */
 import type {
   Assignment,
+  RollSource,
   CombatState,
   Ctx,
   Die,
@@ -49,6 +50,12 @@ export interface CombatOpts {
   bossModifierId?: string;
   /** moltiplicatore HP dei nemici, cresce di piano. */
   hpScale?: number;
+  /**
+   * Chi decide il tiro. Default `'rng'`, che è la modalità headless usata da
+   * bot e test. Il gioco vero passa `'physics'`: i dadi cadono e la faccia che
+   * esce è quella su cui si posano.
+   */
+  rollSource?: RollSource;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -87,6 +94,7 @@ export function startCombat(loadout: Loadout, enemyDefIds: string[], opts: Comba
     flags: {},
     uidSeq: 0,
     bossModifierId: opts.bossModifierId,
+    rollSource: opts.rollSource ?? 'rng',
     overflowed: false,
     totalDamage: 0,
     biggestHit: 0,
@@ -131,8 +139,9 @@ export function makeCtx(state: CombatState, loadout: Loadout): Ctx {
     rerollOne: (uid: string) => {
       const r = state.hand.find((x) => x.uid === uid);
       if (!r || r.locked || r.assigned) return;
-      r.faceIndex = state.rng.int(6) as FaceIndex;
+      throwDie(ctx, r);
       r.retried = true;
+      r.hooked = true; // il ritiro non riesegue gli hook di questo dado
     },
     faceOf: (r: RolledDie) => effectiveFace(ctx, r),
   };
@@ -176,9 +185,11 @@ function pushHand(ctx: Ctx, dieId: string, opts: PushOpts = {}): RolledDie | nul
     ephemeral: opts.ephemeral ?? false,
     retried: false,
     anchored: false,
+    pending: false,
+    hooked: false,
   };
   st.hand.push(r);
-  if (opts.rolled !== true && !r.locked) r.faceIndex = st.rng.int(6) as FaceIndex;
+  if (opts.rolled !== true && !r.locked) throwDie(ctx, r);
   return r;
 }
 
@@ -207,7 +218,6 @@ export function beginTurn(ctx: Ctx): void {
 
   drawPhase(ctx);
   rollPhase(ctx);
-  st.phase = 'assign';
 }
 
 function drawPhase(ctx: Ctx): void {
@@ -215,7 +225,7 @@ function drawPhase(ctx: Ctx): void {
 
   // I dadi ancorati sopravvivono al cambio turno mantenendo la faccia.
   const carried = st.hand.filter((r) => r.anchored && !r.assigned);
-  st.hand = carried.map((r) => ({ ...r, anchored: false, locked: true, assigned: false }));
+  st.hand = carried.map((r) => ({ ...r, anchored: false, locked: true, assigned: false, pending: false, hooked: false }));
 
   const carriedIds = new Set(st.hand.map((r) => r.dieId));
 
@@ -239,28 +249,85 @@ function drawPhase(ctx: Ctx): void {
   for (const h of globalHooks(ctx)) h.onDraw?.(ctx);
 }
 
+/**
+ * Butta un dado.
+ *
+ * In `'rng'` il risultato esce subito dall'RNG seedato. In `'physics'` il dado
+ * parte per aria: `pending` resta acceso finché il vassoio non riporta la
+ * faccia su cui si è posato. Il core non sa niente di traiettorie — sa solo
+ * che quel dado non ha ancora un risultato.
+ */
+function throwDie(ctx: Ctx, r: RolledDie): void {
+  const st = ctx.state;
+  r.override = undefined;
+  r.retried = false;
+  r.hooked = false;
+  if (st.rollSource === 'physics') {
+    r.pending = true;
+    return;
+  }
+  r.pending = false;
+  r.faceIndex = st.rng.int(6) as FaceIndex;
+}
+
 function rollPhase(ctx: Ctx): void {
   const st = ctx.state;
 
   for (const r of st.hand) {
     if (r.locked || r.assigned) continue;
-    r.faceIndex = st.rng.int(6) as FaceIndex;
-    r.override = undefined;
-    r.retried = false;
+    throwDie(ctx, r);
   }
 
-  applyRust(ctx);
+  st.phase = 'rolling';
+  settleRoll(ctx);
+}
 
-  ctx.log({ t: 'roll', rolls: st.hand.map((r) => ({ uid: r.uid, faceIndex: r.faceIndex })) });
+/** Quanti dadi sono ancora per aria. */
+export function pendingDice(state: CombatState): RolledDie[] {
+  return state.hand.filter((r) => r.pending && !r.assigned);
+}
+
+/**
+ * Il vassoio riporta dove si è posato un dado.
+ * È l'unico punto in cui il layer 3D parla al core, e non gli dice cosa fare:
+ * gli dice cos'è successo.
+ */
+export function reportRoll(ctx: Ctx, uid: string, faceIndex: FaceIndex): boolean {
+  const st = ctx.state;
+  const r = st.hand.find((x) => x.uid === uid);
+  if (!r || !r.pending || r.assigned) return false;
+  r.faceIndex = faceIndex;
+  r.pending = false;
+  settleRoll(ctx);
+  return true;
+}
+
+/**
+ * Chiude il tiro quando tutti i dadi si sono posati: ruggine, hook per-dado,
+ * hook globali, moltiplicatori di layout. Può essere richiamata più volte —
+ * Piombo e Catena rimettono dei dadi per aria, e allora si aspetta ancora.
+ */
+function settleRoll(ctx: Ctx): void {
+  const st = ctx.state;
+  if (st.phase !== 'rolling') return;
+  if (pendingDice(st).length > 0) return;
+
+  applyRust(ctx);
+  if (pendingDice(st).length > 0) return;
+
+  ctx.log({ t: 'roll', rolls: st.hand.filter((r) => !r.assigned).map((r) => ({ uid: r.uid, faceIndex: r.faceIndex })) });
 
   for (let i = 0; i < st.hand.length; i++) {
     const r = st.hand[i];
-    if (r.assigned) continue;
+    if (r.assigned || r.hooked) continue;
+    r.hooked = true;
     for (const h of rolledHooks(ctx, r)) h.onRollDie?.(ctx, r);
   }
-  for (const h of globalHooks(ctx)) h.onRoll?.(ctx);
+  if (pendingDice(st).length > 0) return;
 
+  for (const h of globalHooks(ctx)) h.onRoll?.(ctx);
   computeMods(ctx);
+  st.phase = 'assign';
 }
 
 function applyRust(ctx: Ctx): void {
@@ -285,9 +352,12 @@ function drawAndRollExtra(ctx: Ctx, n: number): void {
     const r = pushHand(ctx, id);
     if (!r) break;
     for (const h of rolledHooks(ctx, r)) h.onDrawDie?.(ctx, r);
-    for (const h of rolledHooks(ctx, r)) h.onRollDie?.(ctx, r);
+    if (!r.pending) {
+      r.hooked = true;
+      for (const h of rolledHooks(ctx, r)) h.onRollDie?.(ctx, r);
+    }
   }
-  computeMods(ctx);
+  if (pendingDice(st).length === 0) computeMods(ctx);
 }
 
 /**
@@ -436,23 +506,37 @@ export function assign(ctx: Ctx, uid: string, targetId: string, opts: AssignOpts
 // ─────────────────────────────────────────────────────────────
 
 /** Rilancia *tutti* i dadi non ancora assegnati, mai un sottoinsieme (§7). */
+/**
+ * Perché non si può rilanciare adesso. `null` se si può.
+ *
+ * Il rilancio serve a sistemare *la mano di partenza*: si può usare finché non
+ * hai assegnato niente. Appena tocchi il primo dado hai cominciato a giocare il
+ * turno, e quello che è in tavola resta in tavola.
+ */
+export function rerollVeto(ctx: Ctx): string | null {
+  const st = ctx.state;
+  if (st.phase === 'rolling') return 'I dadi sono ancora per aria.';
+  if (st.phase !== 'assign') return 'Non è il momento di rilanciare.';
+  if (st.rerolls <= 0) return 'Niente rilanci.';
+  if (st.assignedThisTurn > 0) {
+    return 'Hai già assegnato un dado: il rilancio serve solo a sistemare la mano di partenza.';
+  }
+  if (st.hand.every((r) => r.assigned || r.locked)) return 'Non c\'è niente da rilanciare.';
+  return null;
+}
+
+/** Rilancia *tutti* i dadi non ancora assegnati, mai un sottoinsieme (§7). */
 export function reroll(ctx: Ctx): boolean {
   const st = ctx.state;
-  if (st.phase !== 'assign' || st.rerolls <= 0) return false;
+  if (rerollVeto(ctx)) return false;
   const targets = st.hand.filter((r) => !r.assigned && !r.locked);
-  if (targets.length === 0) return false;
 
   st.rerolls -= 1;
-  for (const r of targets) {
-    r.faceIndex = st.rng.int(6) as FaceIndex;
-    r.override = undefined;
-    r.retried = false;
-  }
+  for (const r of targets) throwDie(ctx, r);
   ctx.log({ t: 'reroll', uids: targets.map((r) => r.uid) });
 
-  for (const r of targets) for (const h of rolledHooks(ctx, r)) h.onRollDie?.(ctx, r);
-  for (const h of globalHooks(ctx)) h.onRoll?.(ctx);
-  computeMods(ctx);
+  st.phase = 'rolling';
+  settleRoll(ctx);
   return true;
 }
 

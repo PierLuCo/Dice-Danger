@@ -64,8 +64,27 @@ export default function CombatScreen() {
   const toggleFastDice = useGame((s) => s.toggleFastDice);
   const doReroll = useGame((s) => s.doReroll);
   const doEndTurn = useGame((s) => s.doEndTurn);
+  const rerollBlocked = useGame((s) => s.rerollBlocked);
   useGame((s) => s.rev);
   const [floaters] = useFloaters();
+
+  /*
+   * Il trascinamento finisce dovunque si molli il pulsante, anche fuori dal
+   * canvas: senza questo, mollare sopra l'HUD lascerebbe un dado appeso al
+   * puntatore per sempre.
+   */
+  useEffect(() => {
+    const onUp = () => {
+      const s = useGame.getState();
+      if (s.dragUid) s.dropDrag(s.dragPoint);
+    };
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, []);
 
   // Scorciatoie: R rilancia, spazio chiude il turno, 1-9 selezionano un dado.
   const clickDie = useGame((s) => s.clickDie);
@@ -86,6 +105,8 @@ export default function CombatScreen() {
 
   if (!ctx) return null;
   const st = ctx.state;
+  const rolling = st.phase === 'rolling';
+  const rerollWhy = rerollBlocked();
 
   return (
     <div className="relative h-full w-full overflow-hidden">
@@ -144,13 +165,24 @@ export default function CombatScreen() {
         <div className="pointer-events-auto flex flex-col items-center gap-2 pb-1">
           <ResultRow />
           <div className="flex items-center gap-2">
-            <Btn onClick={doReroll} disabled={st.rerolls <= 0} title="R — rilancia tutti i dadi non assegnati">
+            <Btn
+              onClick={doReroll}
+              disabled={rerollWhy !== null}
+              title={rerollWhy ?? 'R — ributta tutti i dadi non assegnati'}
+            >
               ↻ Rilancia ({st.rerolls})
             </Btn>
-            <Btn tone="gold" onClick={doEndTurn} title="Spazio — chiudi il turno">
+            <Btn tone="gold" onClick={doEndTurn} disabled={rolling} title="Spazio — chiudi il turno">
               Fine turno ▸
             </Btn>
           </div>
+          <p className="font-hud text-[10px] text-bone/40">
+            {rolling
+              ? 'la dea bendata sta decidendo'
+              : st.assignedThisTurn === 0
+                ? 'trascina un dado sul bersaglio · il rilancio si chiude col primo dado assegnato'
+                : 'trascina un dado sul bersaglio'}
+          </p>
         </div>
 
         <div className="pointer-events-auto"><RelicShelf /></div>

@@ -3,24 +3,28 @@ export const TABLE = { w: 26, d: 22 };
 
 export const TRAY = {
   x: 0,
-  z: 0.7,
-  w: 8.6,
-  d: 3.9,
-  wall: 0.5,
+  z: -0.35,
+  w: 8.8,
+  d: 4.0,
+  /**
+   * Sponde vere, non un bordino decorativo: un dado buttato da cinque unità
+   * schizza ovunque, e quello che esce dal vassoio non ha tirato (§11).
+   */
+  wall: 1.15,
   thickness: 0.28,
 };
 
 export const DIE_SIZE = 0.86;
 
 export const CAMERA = {
-  position: [0, 11.4, 11.0] as [number, number, number],
-  fov: 33,
-  target: [0, 0.2, -0.2] as [number, number, number],
+  position: [0, 15.2, 9.4] as [number, number, number],
+  fov: 32,
+  target: [0, 0.2, -1.1] as [number, number, number],
 };
 
-export const HERO_SPOT: [number, number, number] = [-5.0, 0, 2.4];
-export const BAG_SPOT: [number, number, number] = [5.0, 0, 2.4];
-export const ENEMY_ROW_Z = -3.2;
+export const HERO_SPOT: [number, number, number] = [-4.7, 0, 1.7];
+export const BAG_SPOT: [number, number, number] = [5.1, 0, 2.1];
+export const ENEMY_ROW_Z = -4.2;
 
 export function enemySpot(slot: number, total: number): [number, number, number] {
   const span = Math.min(8.4, Math.max(2.4, total * 2.2));

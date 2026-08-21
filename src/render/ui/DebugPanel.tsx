@@ -1,7 +1,7 @@
 /** Il pannello di taratura (§11). Si apre con D. */
 import { useEffect, useState } from 'react';
 import { DEFAULT_TUNING, PHYSICAL_KEYS, useTuning, type Tuning } from '../../store/tuningStore';
-import { libraryStats } from '../throwLibrary';
+import { PHYSICS } from '../physicsConfig';
 import { Btn } from './atoms';
 
 interface Lever {
@@ -29,7 +29,6 @@ const LEVERS: Lever[] = [
 export default function DebugPanel() {
   const t = useTuning();
   const [copied, setCopied] = useState(false);
-  const stats = libraryStats();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -51,7 +50,8 @@ export default function DebugPanel() {
       </div>
 
       <p className="mb-2 leading-snug opacity-60">
-        Libreria di lanci: {stats.count} lanci, medio {stats.avgMs.toFixed(0)} ms, peggiore {stats.worstMs} ms.
+        Tiro libero: nessun risultato deciso prima. I dadi partono da {PHYSICS.spawnHeight.toFixed(1)} unità
+        di altezza e la faccia che resta in alto è quella che esce.
       </p>
 
       {LEVERS.map((lever) => (
@@ -75,10 +75,11 @@ export default function DebugPanel() {
       ))}
 
       {dirty && (
-        <p className="mb-2 rounded border border-blood/60 bg-blood/20 p-2 leading-snug">
-          Hai toccato una leva fisica (in azzurro): la libreria di lanci non vale più.
-          Riporta questi valori in <code>src/render/physicsConfig.ts</code> e rigenera con
-          {' '}<code>npm run gen:throws</code>, altrimenti i dadi non atterrano più sulla faccia giusta.
+        <p className="mb-2 rounded border border-gold/50 bg-gold/15 p-2 leading-snug">
+          Hai toccato una leva fisica (in azzurro). Il tiro resta valido — decide comunque il vassoio —
+          ma equità e tempo di posa cambiano. Riporta questi valori in
+          {' '}<code>src/render/physicsConfig.ts</code> e ricontrolla con
+          {' '}<code>npx vitest run src/render</code>.
         </p>
       )}
 

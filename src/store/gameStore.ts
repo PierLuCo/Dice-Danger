@@ -15,7 +15,9 @@ import {
   endTurn,
   legalTargets,
   makeCtx,
+  reportRoll,
   reroll,
+  rerollVeto,
   startCombat,
   type AssignOpts,
 } from '../core/combat';
@@ -67,6 +69,15 @@ export interface Toast {
   kind: 'info' | 'error';
 }
 
+/** Un dado che sta volando verso il bersaglio dopo essere stato trascinato. */
+export interface Flight {
+  uid: string;
+  dieId: string;
+  targetId: string;
+  from: [number, number, number];
+  opts: AssignOpts;
+}
+
 interface GameStore {
   screen: Screen;
   run: RunState | null;
@@ -85,6 +96,15 @@ interface GameStore {
   pendingSurgery: PendingSurgery | null;
   surgeryPick: { dieId: string; faceIndex: FaceIndex } | null;
 
+  /** uid del dado che il giocatore sta trascinando. */
+  dragUid: string | null;
+  /** bersaglio sotto il dado trascinato, se lecito. */
+  dragTargetId: string | null;
+  /** dove sta il dado trascinato, in coordinate mondo. */
+  dragPoint: [number, number, number];
+  /** il dado in volo verso il bersaglio: l'assegnazione si chiude all'arrivo. */
+  flight: Flight | null;
+
   sheetOpen: boolean;
   logOpen: boolean;
   toasts: Toast[];
@@ -102,7 +122,20 @@ interface GameStore {
   selectDie(uid: string | null): void;
   clickDie(uid: string): void;
   clickTarget(targetId: string): void;
+
+  /** il vassoio riporta su che faccia si è posato un dado. */
+  landDie(uid: string, faceIndex: FaceIndex): void;
+
+  beginDrag(uid: string): void;
+  setDragTarget(targetId: string | null): void;
+  moveDrag(point: [number, number, number]): void;
+  dropDrag(from: [number, number, number]): void;
+  cancelDrag(): void;
+  commitFlight(): void;
+
   doReroll(): void;
+  /** perché il rilancio non si può fare adesso, o null. */
+  rerollBlocked(): string | null;
   doEndTurn(): void;
   leaveCombat(): void;
 
@@ -182,6 +215,10 @@ export const useGame = create<GameStore>((set, get) => {
     evolutions: [],
     pendingSurgery: null,
     surgeryPick: null,
+    dragUid: null,
+    dragTargetId: null,
+    dragPoint: [0, 2.6, 0],
+    flight: null,
     sheetOpen: false,
     logOpen: false,
     toasts: [],
@@ -228,6 +265,8 @@ export const useGame = create<GameStore>((set, get) => {
         seed: runRngRef.int(0x3fffffff),
         bossModifierId: node.bossModifierId,
         hpScale: hpScaleFor(node),
+        // nel gioco vero il tiro lo decide il vassoio, non l'RNG
+        rollSource: 'physics',
       });
       run.rngState = runRngRef.state;
       bump({
@@ -238,6 +277,9 @@ export const useGame = create<GameStore>((set, get) => {
         selectedUid: null,
         pending: null,
         pendingOpts: {},
+        dragUid: null,
+        dragTargetId: null,
+        flight: null,
       });
     },
 
@@ -284,21 +326,92 @@ export const useGame = create<GameStore>((set, get) => {
       doAssign(selectedUid, targetId, pendingOpts);
     },
 
+    landDie: (uid, faceIndex) => {
+      const { ctx } = get();
+      if (!ctx) return;
+      if (!reportRoll(ctx, uid, faceIndex)) return;
+      bump();
+    },
+
+    beginDrag: (uid) => {
+      const { ctx, pending } = get();
+      if (!ctx || ctx.state.phase !== 'assign' || pending) return;
+      const r = ctx.state.hand.find((x) => x.uid === uid);
+      if (!r || r.assigned) return;
+      if (legalTargets(ctx, uid, get().pendingOpts).length === 0) {
+        pushToast('Questo dado non ha bersagli: serve prima un altro dado.', 'error');
+        return;
+      }
+      bump({ dragUid: uid, dragTargetId: null, selectedUid: uid });
+    },
+
+    setDragTarget: (targetId) => {
+      if (get().dragTargetId === targetId) return;
+      bump({ dragTargetId: targetId });
+    },
+
+    /* Il punto non passa da `bump`: cambia a ogni frame e non deve ridisegnare
+       tutto l'HUD. La scena lo legge direttamente con getState(). */
+    moveDrag: (point) => set({ dragPoint: point }),
+
+    dropDrag: (from) => {
+      const { ctx, dragUid, dragTargetId, pendingOpts } = get();
+      if (!ctx || !dragUid) return;
+      if (!dragTargetId) {
+        bump({ dragUid: null, dragTargetId: null });
+        return;
+      }
+      const veto = assignVeto(ctx, dragUid, dragTargetId, pendingOpts);
+      if (veto) {
+        pushToast(veto, 'error');
+        bump({ dragUid: null, dragTargetId: null });
+        return;
+      }
+      const r = ctx.state.hand.find((x) => x.uid === dragUid)!;
+      bump({
+        dragUid: null,
+        dragTargetId: null,
+        selectedUid: null,
+        flight: { uid: dragUid, dieId: r.dieId, targetId: dragTargetId, from, opts: pendingOpts },
+      });
+    },
+
+    cancelDrag: () => bump({ dragUid: null, dragTargetId: null }),
+
+    /** Il dado è arrivato addosso al bersaglio: adesso l'assegnazione conta. */
+    commitFlight: () => {
+      const { ctx, flight } = get();
+      if (!ctx || !flight) return;
+      bump({ flight: null });
+      doAssign(flight.uid, flight.targetId, flight.opts);
+    },
+
+    rerollBlocked: () => {
+      const { ctx } = get();
+      return ctx ? rerollVeto(ctx) : 'Nessun combattimento in corso.';
+    },
+
     doReroll: () => {
       const { ctx } = get();
       if (!ctx) return;
-      if (!reroll(ctx)) {
-        pushToast('Niente rilanci.', 'error');
+      const why = rerollVeto(ctx);
+      if (why) {
+        pushToast(why, 'error');
         return;
       }
-      bump({ selectedUid: null, pending: null, pendingOpts: {} });
+      reroll(ctx);
+      bump({ selectedUid: null, pending: null, pendingOpts: {}, dragUid: null, dragTargetId: null });
     },
 
     doEndTurn: () => {
       const { ctx } = get();
       if (!ctx) return;
+      if (ctx.state.phase === 'rolling') {
+        pushToast('I dadi stanno ancora rotolando.', 'error');
+        return;
+      }
       endTurn(ctx);
-      bump({ selectedUid: null, pending: null, pendingOpts: {} });
+      bump({ selectedUid: null, pending: null, pendingOpts: {}, dragUid: null, dragTargetId: null });
       if (ctx.state.phase === 'won' || ctx.state.phase === 'lost') settleCombat();
     },
 

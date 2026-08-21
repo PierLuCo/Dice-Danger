@@ -10,7 +10,6 @@ npm install
 npm run dev          # gioca su http://localhost:5173
 npm test             # 230 test sul core, sui contenuti e sulla libreria di lanci
 npm run sim -- --runs 50000 --out out/balance.csv
-npm run gen:throws   # rigenera la libreria di lanci (serve solo se tocchi la fisica)
 npm run smoke        # guida il gioco con Playwright e cattura le schermate
 ```
 
@@ -71,42 +70,49 @@ canvas a runtime — nessun asset esterno da scaricare.
 `ResultRow.tsx` duplica **sempre** i risultati in 2D sotto il vassoio. Il dado
 fisico è lo spettacolo, l'HUD è l'informazione.
 
-### La fisica recita, non decide
+### La fisica decide il tiro
 
-1. Il core estrae il risultato (`faceIndex`).
-2. *Poi* i dadi volano, con Rapier.
-3. Il risultato era già scritto.
+1. Il core mette i dadi *per aria* — senza risultato.
+2. I dadi cadono da cinque unità di altezza, con orientamento e velocità casuali.
+3. Quando si posano, il vassoio riporta al core la faccia rimasta in alto.
 
-Come: `scripts/gen-throws.ts` registra offline ~210 lanci e, per ognuno, quale
-faccia è finita in alto. A runtime si moltiplica l'orientazione iniziale per una
-delle **24 rotazioni del gruppo di simmetria del cubo** — quella che porta la
-faccia voluta dove il lancio registrato faceva finire la sua. Il solido occupa
-esattamente lo stesso spazio, quindi la traiettoria non cambia: cambia solo
-l'etichetta di cosa arriva su.
+Non c'è nessun lancio precalcolato. Il 3D continua a non conoscere nessuna regola:
+riporta un fatto fisico — «questo dado si è posato su questa faccia» — e cosa
+quel fatto significhi lo decide `src/core`. L'unico punto di contatto è
+`reportRoll`.
 
-Il criterio di accettazione è un test, non una speranza: `throwLibrary.test.ts`
-rigioca 210 × 6 = **1260 lanci** e pretende che ognuno atterri sulla faccia
-voluta, piatto e dentro il vassoio, con tempo medio sotto i 600 ms.
+Tre cose che il tavolo vero fa e che serviva riprodurre:
 
-Due dettagli che il documento non poteva prevedere e che sono stati necessari:
+- **Un dado in bilico non ha un risultato.** Si dà una spinta, poi lo si ributta.
+  Quello che non si fa mai è fermarlo a metà rimbalzo: la faccia che ha in quel
+  momento non è casuale, è la faccia che stava capitando.
+- **Un dado fuori dal vassoio non ha tirato** e si ributta. Le sponde sono alte
+  davvero, perché un dado buttato da lassù scavalca un bordino.
+- **I dadi si urtano fra loro** e ogni tanto si impilano.
 
-- **Corsie e gruppi di collisione.** I lanci sono registrati con un dado solo. A
-  runtime ce ne sono cinque o sei: se si urtassero, il risultato registrato non
-  varrebbe più. Quindi i dadi collidono col vassoio ma non fra loro, e ognuno ha
-  la sua corsia — così non si sovrappongono nemmeno visivamente.
-- **Il lancio parte due frame dopo il mount.** Rapier avanza a passo fisso ma
-  recupera fino a mezzo secondo di ritardo in un frame solo; il frame in cui
-  nascono i corpi rigidi è lungo abbastanza da far volare *e posare* il dado
-  tutto insieme. Le condizioni iniziali restano quelle registrate: cambia solo
-  quando comincia il volo.
+Il criterio di accettazione non è più la riproducibilità — non c'è più niente da
+riprodurre — ma l'**equità**: `freeThrow.test.ts` tira qualche migliaio di dadi e
+verifica che nessuna faccia sia favorita. Sulla misura completa, 45.000 dadi,
+il chi quadro è 1,60 contro una soglia al 5% di 11,07.
+
+Il seed della run resta e fissa mappa, nemici e ricompense. I dadi no.
+
+### Trascinare il dado sul bersaglio
+
+Si prende il dado dal vassoio e lo si porta addosso al nemico. Mentre trascini,
+il tavolo accende un anello sotto ogni bersaglio lecito: un dado che non può
+colpire nessuno si vede subito. Al rilascio il dado vola addosso al bersaglio, e
+l'assegnazione si chiude quando arriva.
+
+Il click resta per chi preferisce: dado, poi bersaglio.
 
 ### Taratura
 
 Il §11 dice che peso, restitution, attrito, altezza di caduta e luci li guarda un
 umano. Il tasto **D** apre il pannello con le leve e il JSON da copiare. Le leve
-fisiche sono marcate in azzurro: toccarne una invalida la libreria di lanci, e il
-pannello lo dice. Dopo averle tarate si riportano in `src/render/physicsConfig.ts`
-e si rigenera con `npm run gen:throws`.
+fisiche sono marcate in azzurro: il tiro resta valido comunque — decide sempre il
+vassoio — ma equità e tempo di posa cambiano. Dopo averle tarate si riportano in
+`src/render/physicsConfig.ts` e si ricontrolla con `npx vitest run src/render`.
 
 ### Il bot
 
@@ -126,10 +132,10 @@ pezzi comuni si sposta più in alto nella rarità.
 | Tasto | Cosa fa |
 |---|---|
 | `1`–`9` | seleziona un dado in mano |
-| `R` | rilancia (tutti i non assegnati, mai un sottoinsieme) |
+| trascinare un dado | portarlo sul bersaglio e mollarlo |
+| `R` | rilancia — solo prima di aver assegnato il primo dado |
 | `Spazio` | chiude il turno |
 | `D` | pannello di taratura |
-| click durante il volo | posa subito i dadi |
 
 ---
 
